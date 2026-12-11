@@ -6,12 +6,15 @@ TARGET  := sim
 SRC_DIR := src
 INC_DIR := include
 OBJ_DIR := build
+TEST_DIR := tests
 
-SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/sim.c
-HDRS := $(INC_DIR)/sim.h
-OBJS := $(OBJ_DIR)/main.o $(OBJ_DIR)/sim.o
+HDRS := $(INC_DIR)/sim.h $(INC_DIR)/render.h $(INC_DIR)/alea.h
+LIB_OBJS := $(OBJ_DIR)/sim.o $(OBJ_DIR)/render.o $(OBJ_DIR)/alea.o
+OBJS := $(OBJ_DIR)/main.o $(LIB_OBJS)
 
-.PHONY: all run clean debug
+TESTS := $(OBJ_DIR)/test_tirage $(OBJ_DIR)/test_v5 $(OBJ_DIR)/test_v6 $(OBJ_DIR)/test_v7
+
+.PHONY: all run clean debug verifs test
 
 all: $(TARGET)
 
@@ -21,15 +24,26 @@ $(TARGET): $(OBJS)
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(HDRS) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(OBJ_DIR)/test_%: $(TEST_DIR)/test_%.c $(TEST_DIR)/check.h $(LIB_OBJS) $(HDRS) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(LIB_OBJS) -o $@
+
 $(OBJ_DIR):
 	mkdir -p $(OBJ_DIR)
 
 run: all
 	./$(TARGET)
 
+# Tests de scénario (V5 à V7) et du tirage (D27). Échoue si un test échoue.
+test: $(TESTS)
+	@status=0; for t in $(TESTS); do ./$$t || status=1; done; exit $$status
+
 debug:
 	$(MAKE) clean
 	$(MAKE) CFLAGS="$(CFLAGS) $(DEBUG_FLAGS)" LDFLAGS="$(LDFLAGS) $(DEBUG_FLAGS)" all
+
+verifs:
+	$(MAKE) clean
+	$(MAKE) CFLAGS="$(CFLAGS) -DVERIFS" all
 
 clean:
 	rm -rf $(OBJ_DIR) $(TARGET)

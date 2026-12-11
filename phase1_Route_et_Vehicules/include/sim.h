@@ -2,23 +2,57 @@
 #define SIM_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
-/* Paramètres provisoires de la tâche 1 (SPEC.md §2 et §4). */
-#define ROAD_LENGTH 50
-#define V_MAX 5
-#define DEFAULT_CAR_LENGTH 1
+/* Borne de L, celle de la phase 3 (L_MAX), appliquée dès la tâche 2. */
+#define ROAD_LENGTH_MAX 512
 
+/* Paramètres du modèle (tâche 2, §4). Valeurs par défaut provisoires : params_default. */
 typedef struct {
+    int road_length;     /* L */
+    int v_max;
+    double p;            /* probabilité de ralentissement aléatoire (sous-tâche 2.4) */
+    double alpha;        /* probabilité d'arrivée par pas, D20 (sous-tâche 2.5) */
+    int v_inj;           /* vitesse maximale à l'entrée, D21 (sous-tâche 2.5) */
+    int queue_max;       /* Q_max, D20 (sous-tâche 2.5) */
+    long steps;          /* T */
+    uint64_t seed;       /* graine des tirages, D27 */
+} Params;
+
+/* D14 : l'état dynamique d'un véhicule est (x, v). id sert à la trace, active à la réserve (D19). */
+typedef struct {
+    long id;
     int x;
     int v;
-    int length;
     bool active;
 } Vehicle;
 
-void vehicle_init(Vehicle *car);
-void step_accelerate(Vehicle *car);
-void step_move(Vehicle *car);
-void sim_step(Vehicle *car);
-void render_road(const Vehicle *car);
+#define CELL_FREE (-1)
+
+typedef struct {
+    const Params *params;
+    long t;
+    Vehicle *vehicles;   /* réserve de N_MAX = L emplacements, D19 */
+    int *occ;            /* occ[c] = indice dans vehicles, ou CELL_FREE, D18 */
+    int *vnew;           /* nouvelles vitesses, une case par emplacement (D13) */
+    long *order_before;  /* id dans l'ordre des positions, à t (contrôle V2) */
+    long *order_after;   /* id dans l'ordre des positions, à t + 1 (contrôle V2) */
+    int queue;           /* véhicules en attente d'entrée, D20 */
+    long next_id;
+    long arrivals, entries, exits, lost;
+} State;
+
+void params_default(Params *params);
+void params_check(const Params *params);
+
+void state_init(State *state, const Params *params);
+void state_free(State *state);
+int state_place(State *state, int x, int v);
+void grid_rebuild(State *state);
+int state_active_count(const State *state);
+
+int gap(const int *occ, int road_length, int x, int v_max);
+int new_velocity(const Vehicle *car, const int *occ, const Params *params, double u);
+void sim_step(State *state);
 
 #endif /* SIM_H */
