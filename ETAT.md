@@ -8,18 +8,27 @@ Dernière mise à jour : 2026-12-11
 ## Où on en est
 
 Phase 1 : route droite, une voie, un sens (D17).
-Tâche 1 (une route, un véhicule, un affichage) : code terminé le 07/12, compile sans
-avertissement, sortie conforme (positions 0, 1, 3, 6, 10, 15 … 45, sortie à t = 12).
-Validation de Vianney à consigner dans `journal.md` et `SPEC.md`.
-
-Passage d'opencode à Claude Code le 11/12. Revue des décisions faite le même jour
-(voir la ligne « Séances » de `journal.md`).
+Tâche 1 validée le 11/12.
+Tâche 2 (plusieurs véhicules, décélération, aléa, entrée, sortie) : spec validée le 11/12
+(`phase1_Route_et_Vehicules/Tache_02_plusieurs_vehicules.md`), décisions D18 à D22.
+Règle de mise à jour écrite dans `SPEC.md` §5, avec la preuve de l'exclusion et le
+corollaire D16 (à relire par Vianney).
+Sous-tâches 2.1, 2.2, 2.3 : code terminé le 11/12. V5 complet (t = 0, 1, 2 conformes), V6
+identique à la tâche 1 (sortie à t = 12) ; builds normal, `-DVERIFS` et ASan/UBSan : sorties
+identiques, aucune assertion. Validation de Vianney attendue.
+Sous-tâche 2.4 : code terminé le 11/12. Tirage D27 (`src/alea.c`, valeur de contrôle vérifiée),
+facteur aléatoire, graine `uint64_t`, L ≤ 512. V5, V6, V7 et le tirage dans `tests/` (`make test`),
+tous OK en build normal, `-DVERIFS` et ASan/UBSan. Validation de Vianney attendue (2.1 à 2.4).
+Spec de la phase 3 (`phase1_Route_et_Vehicules/SPEC_phase3.md`) : proposée, relue, non validée.
 
 ## Fait
 
-- Tâche 1 (code).
-- Décisions D1 à D17 (statuts dans `journal.md`).
-- Configuration Claude Code, registres `docs/`, squelette du rapport (proposé, non validé).
+- Tâche 1 (code et validation).
+- Décisions D1 à D22 et D27 (D22 remplacée par D27 ; statuts dans `journal.md`).
+- Spec de la tâche 2 ; `SPEC.md` §5, §6, §10 réécrits ; notations, sources (ajout
+  `cheybani2000b`), hypothèses H-01 à H-03 (proposées).
+- Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
+- `RISQUES.md` : registre des risques et points ouverts (R1–R35).
 
 ## En cours
 
@@ -27,19 +36,18 @@ Rien.
 
 ## Prochaine action
 
-1. Consigner la validation de la tâche 1 (Vianney).
-2. Discuter les idées de la tâche 2 (`journal.md`, section « Idées pour la tâche 2 ») et
-   en tirer des décisions.
-3. Écrire la règle de mise à jour proprement (progression du journal), puis rédiger
-   `Tache_02_*.md` : plusieurs véhicules et décélération de sécurité.
+1. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-03.
+2. Valider les sous-tâches 2.1 à 2.4.
+3. Sous-tâche 2.5 : arrivées, file bornée, entrée, V4, V8 à V10 (voir R20 pour V4).
+4. Suivre `RISQUES.md` : y revenir quand la tâche concernée arrive.
 
 ## Discussions ouvertes
 
 - D5 : critères de validation (`docs/validation.md`).
-- Idées de la tâche 2.
-- Points à trancher 2 à 5 du journal ; points soulevés par la revue du 11/12.
+- Points à trancher 3 à 5 du journal ; points restants de la revue du 11/12.
 - Plan du rapport (`rapport/chapitres/`) : à valider.
-- Numérotation de la tâche du facteur aléatoire (`SPEC.md` §10).
+- `references.bib` : l'entrée `barlovic1998` porte l'eprint cond-mat/9810306 (celui de
+  `evans1999`) alors que `sources.md` donne cond-mat/9804170. À vérifier.
 
 ## Informations manquantes
 

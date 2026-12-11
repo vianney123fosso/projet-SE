@@ -21,7 +21,7 @@ piétons). Chaque étape suit le même cycle. Le rapport avance avec le code, pa
    mise à jour de `SPEC.md` (avec accord).
 8. **Exécution et figure.** Lancer, produire la figure par script, comparer au critère.
 9. **Rapport.** Section correspondante complétée.
-10. **Clôture.** `ETAT.md`, entrée de journal, commit par Vianney.
+10. **Clôture.** `ETAT.md`, entrée de journal, commit par Vianney, ou par Claude sur son ordre.
 
 Une étape non terminée reste « en cours » dans `ETAT.md`, avec ce qui manque.
 

@@ -7,7 +7,7 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 
 | Symbole | Nom dans le code | Signification | Nature | Unité modèle | Unité physique | Décision |
 |---------|------------------|---------------|--------|--------------|----------------|----------|
-| `L` | `ROAD_LENGTH` | nombre de cellules de la route (provisoire : 50) | paramètre | cellule | m (× Δx) | D1 |
+| `L` | `ROAD_LENGTH` | nombre de cellules de la route (provisoire : 50 en tâche 1, 30 par défaut en tâche 2) | paramètre | cellule | m (× Δx) | D1 |
 | `Δx` | — | longueur d'une cellule | paramètre | — | m | à fixer |
 | `Δt` | — | durée d'un pas | paramètre | — | s | à fixer |
 | `t` | — | temps discret | état | pas | s (× Δt) | |
@@ -17,7 +17,19 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 | `a` | — | accélération (= 1) | paramètre | cellule/pas² | m/s² | D6, D14 |
 | `l` | `length` | longueur du véhicule (= 1) | paramètre | cellule | m | D12, D14 |
 | — | `active` | véhicule présent sur la route | état | booléen | — | D9 |
-| `p` | — | probabilité du facteur aléatoire | paramètre | — | — | à décider |
+| `p` | `p` | probabilité du facteur aléatoire (défaut provisoire : 0) | paramètre | — | — | D4, tâche 2 |
+| `α` | `alpha` | probabilité d'arrivée par pas (défaut provisoire : 0,3) | paramètre | — | véh./s (α/Δt) | D20 |
+| `v_inj` | `v_inj` | vitesse maximale à l'entrée (défaut provisoire : 0) | paramètre | cellule/pas | m/s | D21 |
+| `Q_max` | `Q_max` | capacité de la file d'attente à l'entrée (défaut provisoire : 10) | paramètre | véhicule | — | D20 |
+| `T` | `T` | nombre de pas simulés (défaut provisoire : 50) | paramètre | pas | s (× Δt) | tâche 2 |
+| — | `graine` | graine des tirages, `uint64_t` (défaut provisoire : 1) | paramètre | — | — | D27 |
+| `N_MAX` | — | nombre d'emplacements de la réserve de véhicules (= L) | paramètre | véhicule | — | D19 |
+| `occ_t(c)` | `occ` | occupation de la case `c` à `t` : indice du véhicule ou −1 | état | — | — | D18 |
+| `g(x)` | `ecart` | écart : cases libres devant `x`, plafonné à `vmax` | état (déduit de `occ`) | cellule | m | D18 |
+| `Q` | `file` | véhicules en attente d'entrée | état | véhicule | — | D20 |
+| `ξ` | `tirage` | tirage dans [0, 1), fonction de (graine, id, t) | état (aléatoire) | — | — | D27 |
+| — | `id` | numéro unique d'un véhicule, croissant à chaque entrée | état | — | — | tâche 2 |
+| — | `arrivees`, `entrees`, `sorties`, `perdues` | compteurs cumulés | observable | véhicule | — | D20, tâche 2 |
 | `ρ` | — | densité | observable | véh./cellule | véh./km | |
 | `J` | — | débit | observable | véh./pas | véh./h | |
 | `n` | — | nombre de voies (sens à préciser, voir consignes) | paramètre | — | — | consigne |

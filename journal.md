@@ -23,7 +23,7 @@ Une décision validée ne se réécrit pas : une nouvelle décision la remplace,
 | D7 | Décélération non bornée : freinage libre comme dans NaSch | 06/12 | choix de Vianney. Limite à garder : un véhicule peut passer de `vmax` à 0 en un pas, ce que la réalité ne permet pas | en vigueur |
 | D8 | Un véhicule ne saute plusieurs cellules que si toutes sont libres | 06/12 | choix de Vianney. À préciser : libres à quel instant (voir D13) | remplacée par D16 |
 | D9 | Route ouverte : une entrée et une sortie, le nombre de véhicules n'est pas constant | 06/12 | choix de Vianney | en vigueur |
-| D10 | Arrivées : modèle statistique réaliste (probablement Poisson), à choisir plus tard. Destination de chaque véhicule : modèle statistique, à choisir plus tard | 06/12 | choix de Vianney | en vigueur |
+| D10 | Arrivées : modèle statistique réaliste (probablement Poisson), à choisir plus tard. Destination de chaque véhicule : modèle statistique, à choisir plus tard | 06/12 | choix de Vianney | arrivées : précisée par D20 ; destination : en vigueur |
 | D11 | Test de la vitesse de remontée des bouchons écarté pour l'instant : il ne mesure pas directement la performance de la simulation côté SE. Il reviendra seulement s'il devient nécessaire | 06/12 | choix de Vianney | abandonnée le 11/12 ; le test redevient un critère possible, à discuter avec D5 |
 | D12 | Départ : véhicules identiques, un véhicule par cellule, taille de cellule à fixer | 06/12 | choix de Vianney | en vigueur |
 | D13 | Pour D8, « libres » s'entend à l'instant `t` (état figé, mise à jour synchrone comme NaSch) : un véhicule ne profite pas de la place que celui de devant libère au même pas | 06/12 | choix de Vianney. Limite à documenter : le temps de réaction est modélisé, mais le flux maximal est plus faible qu'avec une mise à jour séquentielle | en vigueur |
@@ -31,14 +31,20 @@ Une décision validée ne se réécrit pas : une nouvelle décision la remplace,
 | D15 | Règles primaires : (1) exclusion : une cellule contient au plus un véhicule à chaque instant (axiome) ; (2) la vitesse est bornée : `0 ≤ v ≤ vmax`. L'absence de collision n'est pas posée : c'est une propriété à démontrer à partir de l'exclusion et de la règle de décélération | 11/12 | revue du 11/12 : ne pas poser comme hypothèse ce qui se démontre | en vigueur |
 | D16 | Un véhicule ne saute plusieurs cellules que si toutes sont libres à l'instant `t` (D13). Sur une voie unique sans dépassement, c'est une conséquence de la règle de décélération (à démontrer) ; la règle garde son rôle propre aux zones de conflit (insertions, passages piétons) | 11/12 | revue du 11/12 | en vigueur |
 | D17 | Une seule voie tant que les éléments de base ne sont pas terminés ; deux voies ensuite | 11/12 | choix de Vianney ; lève la contradiction entre le cadre (« deux voies par sens ») et `SPEC.md` (« une voie, un sens ») | en vigueur |
+| D18 | Écart lu sur la grille d'occupation : nombre de cases libres devant le véhicule, plafonné à `vmax` ; les cases d'indice ≥ `L` comptent comme libres. Le meneur n'est pas une donnée du véhicule mais une relation déduite de la configuration ; aucune liste ordonnée n'est maintenue | 11/12 | choix de Vianney (spec de la tâche 2) : le même mécanisme servira pour plusieurs voies et les zones de conflit | en vigueur |
+| D19 | Réserve fixe de `N_MAX = L` véhicules avec un champ `actif` ; un véhicule sorti libère son emplacement ; aucune allocation pendant la simulation ; une entrée sans emplacement libre est refusée (garde-fou, cas impossible tant que l'entrée exige la case 0 libre) | 11/12 | choix de Vianney (spec de la tâche 2) | en vigueur |
+| D20 | Arrivées : processus de Bernoulli de probabilité `α` par pas (équivalent discret de Poisson) ; file d'attente hors route de capacité `Q_max` ; arrivée perdue et comptée si la file est pleine | 11/12 | choix de Vianney (spec de la tâche 2) ; précise D10 pour les arrivées | en vigueur |
+| D21 | Entrée en case 0, si elle est libre après les déplacements, avec `v = min(v_inj, écart)`, l'écart étant lu sur la grille après les déplacements | 11/12 | choix de Vianney (spec de la tâche 2) : sans la borne, un véhicule entré vite derrière un véhicule lent freinerait brutalement au pas suivant | en vigueur |
+| D22 | Générateur aléatoire à graine passée en paramètre, tirage uniforme dans [0, 1), écrit dans le projet (splitmix64 ou xorshift), pas `rand()` | 11/12 | choix de Vianney (spec de la tâche 2) : reproductibilité indépendante de la bibliothèque C | remplacée par D27 |
+| D27 | Tirage aléatoire sans état : chaque tirage est une fonction pure de (graine, id, t), `tirage(g, id, t) = (mélange(g ^ id·0xD1B54A32D192ED03 ^ t·0x8CB92BA72F3D8DD7) >> 11)·2^−53`, où mélange est le finaliseur de splitmix64 (arithmétique modulo 2^64). id 0 réservé au tirage d'arrivée ; véhicules : id ≥ 1, compteur unique sur toute la simulation ; t = instant du pas en cours. Valeur de contrôle : `tirage(1, 1, 0)` = 0.28224809303269816. Définition exacte : spec de la tâche 2, D22 | 11/12 | choix de Vianney : le résultat ne dépend pas de l'ordre de parcours des véhicules, ce qui permet la comparaison avec la version multiprocessus. Numéro D27 : celui que la spec de la phase 3 réservait à ce tirage ; D23 à D26 restent réservés aux décisions de la phase 3. Sources des constantes : à compléter (`RISQUES.md`, R16) | en vigueur |
 
 ## Évolutions envisagées (idée, rien de décidé)
 - Route découpée en segments plus fins, véhicules occupant plusieurs cellules : déplacement plus lisse, véhicules de tailles différentes (processus plus ou moins gourmands en ressources).
 - La longueur `l` du véhicule est déjà dans la règle de sécurité vue dans la discussion (`d − l`) : la garder comme paramètre, avec `l = 1` au départ.
 - D'autres variables pourront changer.
 
-## Idées pour la tâche 2 (08/12) — à discuter, non décidées
-Notées pendant la préparation de la tâche 2. Ce sont des pistes, pas des décisions : leur rigueur reste à examiner.
+## Idées pour la tâche 2 (08/12) — traitées le 11/12
+Traitées par la spec de la tâche 2 (D18 à D22) : meneur et écart par la grille (D18), véhicule sorti inactif (D19), entrée en case 0 (D21), arrivées de Bernoulli (D20). Loi normale des vitesses non retenue (D12 : véhicules identiques).
 - Le véhicule de devant est en fin de liste (choix d'implémentation plutôt que de modèle).
 - Un véhicule sorti est inactif et n'est plus un obstacle.
 - L'écart est la position du meneur moins celle du suiveur moins 1.
@@ -48,17 +54,17 @@ Notées pendant la préparation de la tâche 2. Ce sont des pistes, pas des déc
 
 ## Points à trancher
 1. (réglé, voir D13)
-2. Entrée et sortie : où et comment un véhicule entre sur la route, ce qui se passe si la cellule d'entrée est occupée, comment il sort.
+2. (réglé, voir D20, D21 ; sortie : D9)
 3. Taille de cellule et durée d'un pas (à fixer).
 4. Critères de validation à retenir (D5).
 5. Destination : à partir de quand elle intervient (choix de sortie au giratoire, choix de voie), pas pour la route simple.
 
 ## Points soulevés par la revue du 11/12 (à discuter)
 - Mise à jour synchrone et processus : des processus sont asynchrones ; réaliser D13 avec plusieurs processus demandera une barrière à chaque pas et un état à `t` lu par tous. À traiter au passage aux processus.
-- Structure de l'état : liste ordonnée de véhicules ou grille de cellules. La liste ne survit pas aux insertions du giratoire ; la grille correspond à la ressource partagée côté SE.
-- Générateur aléatoire par véhicule (graine dérivée de l'identifiant), pour que l'ordre d'exécution des processus ne change pas les tirages.
+- Structure de l'état : réglé, grille (D18, D19).
+- Générateur aléatoire par véhicule (graine dérivée de l'identifiant), pour que l'ordre d'exécution des processus ne change pas les tirages. Réglé par D27 (tirage fonction de graine, id, t : indépendant de l'ordre d'exécution).
 - Mode anneau périodique (densité conservée) pour comparer la simulation aux résultats connus.
-- Arrivée quand la première case est occupée : rejet ou file d'attente (producteur/consommateur).
+- Arrivée quand la première case est occupée : réglé, file d'attente bornée (D20).
 
 ## Pour plus tard
 - Lien SE : processus par véhicule, zones de conflit comme ressources, équité à l'entrée.
@@ -68,10 +74,11 @@ Notées pendant la préparation de la tâche 2. Ce sont des pistes, pas des déc
 ## Progression
 - [x] Définitions de base (D1 à D4)
 - [x] Accélération, décélération, saut de cellules (D6 à D8)
-- [ ] Règle de mise à jour écrite proprement
-- [ ] Entrée et sortie
+- [x] Règle de mise à jour écrite proprement (`SPEC.md` §5, 11/12)
+- [x] Entrée et sortie (D20, D21 ; D9)
 - [ ] Critères de validation
-- [x] Premier code : afficher une route et un véhicule (tâche 1, code terminé le 07/12 ; validation de Vianney à consigner)
+- [x] Premier code : afficher une route et un véhicule (tâche 1, code terminé le 07/12, validée par Vianney le 11/12)
+- [x] Spec de la tâche 2 (plusieurs véhicules, entrée, sortie, aléa) validée le 11/12
 
 ## Séances
-- 11/12 : passage d'opencode à Claude Code. Revue des décisions D1 à D13 : D2, D3, D8 reformulées (D14, D15, D16), D11 abandonnée, D17 ajoutée, D5 reste ouverte. Idées de la tâche 2 consignées comme pistes. Ajout de `docs/`, `rapport/`, `outils/` et de la configuration `.claude/`.
+- 11/12 : passage d'opencode à Claude Code. Revue des décisions D1 à D13 : D2, D3, D8 reformulées (D14, D15, D16), D11 abandonnée, D17 ajoutée, D5 reste ouverte. Idées de la tâche 2 consignées comme pistes. Ajout de `docs/`, `rapport/`, `outils/` et de la configuration `.claude/`. Tâche 1 validée. Spec de la tâche 2 validée (`phase1_Route_et_Vehicules/Tache_02_plusieurs_vehicules.md`), décisions D18 à D22. Commits : par Vianney ou par Claude sur son ordre (`CLAUDE.md`). `RISQUES.md` créé. D22 remplacée par D27 (tirage sans état).

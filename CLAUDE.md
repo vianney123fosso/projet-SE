@@ -62,8 +62,9 @@ Signaler tout écart au lieu de le coder.
 
 ## Git
 
-Vianney fait les commits. Proposer un message (format dans `docs/methode.md`), ne pas
-commiter sans accord, ne jamais pousser. Avant de modifier un fichier, vérifier son état
+Les commits sont faits soit par Vianney, soit par Claude sur son ordre explicite. Sans
+cet ordre, Claude propose seulement le message. Format dans `docs/methode.md`, fichiers
+ajoutés un par un, message détaillé (long si nécessaire). Ne jamais pousser. Avant de modifier un fichier, vérifier son état
 réel : le dépôt peut avoir été édité entre deux sessions.
 
 ## Fin de tâche

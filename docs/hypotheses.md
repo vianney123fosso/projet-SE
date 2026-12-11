@@ -27,3 +27,38 @@ Origine : `observation` (fait physique), `source` (littérature), `simplificatio
 
 Aucune hypothèse validée pour l'instant. Les hypothèses seront écrites à l'étape 1
 à partir des décisions en vigueur de `journal.md` (D1, D4, D6, D7, D9, D12 à D16).
+
+## Hypothèses issues de la tâche 2 (proposées le 11/12, à valider)
+
+### H-01 — Arrivées de Bernoulli
+- Énoncé (mathématique) : les variables `A_t ∈ {0, 1}` (arrivée au pas `t`) sont indépendantes, de même loi, avec `P(A_t = 1) = α`.
+- Origine : simplification
+- Justification : équivalent discret d'un processus de Poisson (temps entre arrivées géométriques) ; une seule case d'entrée, donc au plus une entrée par pas.
+- Source : aucune pour l'instant (résultat classique de probabilités, référence à trouver si le rapport l'utilise).
+- Traduction SE : producteur de la file d'entrée (producteur/consommateur).
+- Relâchée à l'étape : à préciser (plusieurs arrivées par pas si `Δt` grand).
+- Testée par : V9 de la tâche 2 (arrivées / T proche de α).
+- Statut : proposée
+- Décision liée (journal.md) : D20
+
+### H-02 — Aval libre
+- Énoncé (mathématique) : pour l'écart, toute case d'indice `≥ L` est libre.
+- Origine : simplification
+- Justification : la route est ouverte (D9) ; rien en aval ne freine le véhicule de tête.
+- Source : —
+- Traduction SE : aucune ressource à acquérir pour sortir.
+- Relâchée à l'étape : raccordement au giratoire (la sortie devient une zone de conflit).
+- Testée par : —
+- Statut : proposée
+- Décision liée (journal.md) : D18, D9
+
+### H-03 — Ralentissement aléatoire indépendant
+- Énoncé (mathématique) : les tirages `ξ_i(t)` sont indépendants entre véhicules et entre pas, uniformes dans [0, 1) ; la probabilité `p` est la même pour tous.
+- Origine : source (étape aléatoire de NaSch)
+- Justification : D4 étape 3, D12 (véhicules identiques).
+- Source : `nagel1992`, endroit précis à noter après lecture.
+- Traduction SE : tirage fonction de (graine, id, t) (D27) : chaque processus calcule ses tirages sans état partagé.
+- Relâchée à l'étape : —
+- Testée par : V7 de la tâche 2 (reproductibilité, pas l'indépendance).
+- Statut : proposée
+- Décision liée (journal.md) : D4, D27
