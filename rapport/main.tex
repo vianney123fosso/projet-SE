@@ -1,0 +1,38 @@
+\documentclass[11pt,a4paper]{report}
+\input{preambule}
+
+\title{Simulation concurrente du trafic sur un giratoire :\\
+modèles mathématiques et réduction à un problème de systèmes d'exploitation}
+\author{Vianney \\ École Nationale Supérieure Polytechnique de Yaoundé}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% Liste des points en suspens. Doit être vide au rendu.
+\listoftodos[Points en suspens]
+
+\tableofcontents
+
+\input{chapitres/01-introduction}
+\input{chapitres/02-cadre-notations}
+\input{chapitres/03-modele-deplacement}
+\input{chapitres/04-modeles-stochastiques}
+\input{chapitres/05-geometrie-giratoire}
+\input{chapitres/06-validation-modele}
+\input{chapitres/07-reduction-se}
+\input{chapitres/08-solution}
+\input{chapitres/09-validation-implementation}
+\input{chapitres/10-limites}
+
+\appendix
+\input{chapitres/A-preuves}
+\input{chapitres/B-registres}
+
+% Liste toutes les sources du .bib tant que le rapport n'en cite aucune
+% (sinon bibtex échoue). À retirer dès les premières citations.
+\nocite{*}
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

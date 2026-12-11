@@ -1,0 +1,19 @@
+# Artefacts de compilation
+*.o
+phase1_Route_et_Vehicules/build/
+phase1_Route_et_Vehicules/sim
+
+# Rapport
+rapport/build/
+
+# Données de simulation (régénérables)
+donnees/*
+!donnees/.gitkeep
+
+# Python
+__pycache__/
+.venv/
+
+# Fichiers personnels Claude Code
+CLAUDE.local.md
+.claude/settings.local.json

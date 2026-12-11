@@ -1,0 +1,67 @@
+% Préambule commun du rapport
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{siunitx}
+\sisetup{locale = FR}
+
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{booktabs}
+\usepackage{array}
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+\usepackage[numbers,sort&compress]{natbib}
+
+\usepackage{xcolor}
+\setlength{\marginparwidth}{2cm}
+\usepackage[colorinlistoftodos,french]{todonotes}
+
+\usepackage[hidelinks]{hyperref}
+\usepackage[french,nameinlink]{cleveref}
+
+% ---------------------------------------------------------------
+% Environnements de rigueur
+% ---------------------------------------------------------------
+\theoremstyle{definition}
+\newtheorem{definition}{Définition}[chapter]
+\newtheorem{regle}{Règle}[chapter]
+
+% Les hypothèses portent l'identifiant du registre docs/hypotheses.md
+% Usage : \begin{hypothese}{H-01}{Exclusion} ... \end{hypothese}
+\newtheoremstyle{hyp}{\topsep}{\topsep}{\normalfont}{}{\bfseries}{.}{ }%
+  {\thmname{#1} \thmnote{#3}}
+\theoremstyle{hyp}
+\newtheorem*{hypothese@}{Hypothèse}
+\newenvironment{hypothese}[2]%
+  {\begin{hypothese@}[#1 (#2)]}{\end{hypothese@}}
+
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}[chapter]
+\newtheorem{lemme}[proposition]{Lemme}
+\newtheorem{corollaire}[proposition]{Corollaire}
+
+\theoremstyle{remark}
+\newtheorem{remarque}{Remarque}[chapter]
+
+\newenvironment{preuve}{\begin{proof}[Preuve]}{\end{proof}}
+
+% ---------------------------------------------------------------
+% Marqueurs de travail (à supprimer avant rendu : voir \listoftodos)
+% ---------------------------------------------------------------
+\newcommand{\averifier}[1]{\todo[color=red!30,inline]{À vérifier : #1}}
+\newcommand{\afaire}[1]{\todo[color=orange!30,inline]{#1}}
+\newcommand{\decision}[1]{\textsf{#1}}   % renvoi au registre, ex. \decision{D13}
+\newcommand{\hyp}[1]{\textsf{#1}}        % renvoi au registre, ex. \hyp{H-03}
+
+% Notations
+\newcommand{\vmax}{v_{\max}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
