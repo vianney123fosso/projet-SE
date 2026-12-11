@@ -27,6 +27,9 @@ Sous-tâche 2.6 : code terminé le 11/12. Ligne de commande (`getopt`, contrôle
 `balayage_alpha.sh`. Fichiers comparés à l'affichage sur 3 000 pas : aucune incohérence ; V7 par
 `diff` des CSV. 7 tests OK en build normal, `-DVERIFS` et ASan/UBSan.
 Tâche 2 validée le 11/12.
+Phase 3 (un processus par véhicule) : code terminé et commité le 11/12. `sim_proc`, `src/proc.c`,
+`compare_phases.sh`, tests V11 à V14, échecs de fork, mort du parent (`prctl`, R18) : tous OK en
+build normal, `-DVERIFS` et ASan/UBSan. D23 à D26 et D28 consignés.
 Spec de la phase 3 (`phase1_Route_et_Vehicules/SPEC_phase3.md`) : proposée, relue, non validée.
 
 ## Fait
@@ -45,7 +48,8 @@ Rien.
 ## Prochaine action
 
 1. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-03.
-2. Phase 3 (un processus par véhicule).
+2. Ligne de la phase 3 dans `SPEC.md` §10 (texte proposé, accord attendu).
+3. Trancher R19 (définition de V13), R9–R11 (renvois et nommage dans la spec de la phase 3).
 4. Suivre `RISQUES.md` : y revenir quand la tâche concernée arrive.
 
 ## Discussions ouvertes

@@ -43,17 +43,29 @@ static void *alloc_or_die(size_t count, size_t size) {
 void state_init(State *state, const Params *params) {
     assert(state != NULL);
     params_check(params);
+    size_t n = (size_t)params->road_length;
 
+    /* D19 : N_MAX = L, une seule allocation, au départ. */
+    state_attach(state, params, alloc_or_die(n, sizeof(Vehicle)), alloc_or_die(n, sizeof(int)),
+                 alloc_or_die(n, sizeof(int)), alloc_or_die(n, sizeof(long)),
+                 alloc_or_die(n, sizeof(long)));
+}
+
+/* Initialise l'état sur des tableaux fournis, de taille ≥ L (phase 3 : mémoire partagée, D24). */
+void state_attach(State *state, const Params *params, Vehicle *vehicles, int *occ, int *vnew,
+                  long *order_before, long *order_after) {
+    assert(state != NULL);
+    params_check(params);
     int n = params->road_length;
 
     state->params = params;
     state->t = 0;
-    /* D19 : N_MAX = L, une seule allocation, au départ. */
-    state->vehicles = alloc_or_die((size_t)n, sizeof *state->vehicles);
-    state->occ = alloc_or_die((size_t)n, sizeof *state->occ);
-    state->vnew = alloc_or_die((size_t)n, sizeof *state->vnew);
-    state->order_before = alloc_or_die((size_t)n, sizeof *state->order_before);
-    state->order_after = alloc_or_die((size_t)n, sizeof *state->order_after);
+    state->vehicles = vehicles;
+    state->occ = occ;
+    state->vnew = vnew;
+    state->order_before = order_before;
+    state->order_after = order_after;
+    state->order_count = 0;
     state->queue = 0;
     state->next_id = 1;
     state->arrivals = 0;
@@ -209,43 +221,51 @@ static int list_order(const State *state, long *ids) {
 }
 #endif
 
-/* Un pas de t à t + 1 (SPEC.md §5.3). */
-void sim_step(State *state) {
+/* Un pas (SPEC.md §5.3) est découpé en morceaux réutilisés par la version séquentielle
+   (sim_step) et par la version multiprocessus (phase 3, D25) :
+   step_begin ; vehicle_compute pour chaque véhicule ; vehicle_move pour chaque véhicule ;
+   comptage des sorties ; step_end. */
+
+void step_begin(State *state) {
+    assert(state != NULL);
+#ifdef VERIFS
+    state->order_count = list_order(state, state->order_before);
+#endif
+}
+
+/* Étape 1 pour un véhicule : nouvelle vitesse sur l'état à t (D13), tirage D27. N'écrit que
+   vnew[i] (D26). */
+void vehicle_compute(State *state, int i) {
+    assert(state != NULL);
+    const Vehicle *car = &state->vehicles[i];
+    assert(car->active);
+
+    double u = tirage(state->params->seed, (uint64_t)car->id, (uint64_t)state->t);
+    state->vnew[i] = new_velocity(car, state->occ, state->params, u);
+}
+
+/* Étapes 2 et 3 pour un véhicule : déplacement, puis sortie s'il dépasse la dernière case
+   (D9, D19). N'écrit que l'emplacement i (D26). Renvoie true si le véhicule est sorti. */
+bool vehicle_move(State *state, int i) {
+    assert(state != NULL);
+    Vehicle *car = &state->vehicles[i];
+    assert(car->active);
+
+    car->x += state->vnew[i];
+    car->v = state->vnew[i];
+    if (car->x >= state->params->road_length) {
+        car->active = false;
+        return true;
+    }
+    return false;
+}
+
+/* Étapes 4 à 6 et contrôles, puis t ← t + 1. Les sorties du pas doivent déjà être comptées
+   dans state->exits. Renvoie l'emplacement du véhicule entré, ou −1. */
+int step_end(State *state) {
     assert(state != NULL);
     const Params *params = state->params;
     int n = params->road_length;
-
-#ifdef VERIFS
-    int count_before = list_order(state, state->order_before);
-#endif
-
-    /* Étape 1 : toutes les nouvelles vitesses sur l'état à t, avant tout déplacement (D13). */
-    for (int i = 0; i < n; i++) {
-        if (state->vehicles[i].active) {
-            const Vehicle *car = &state->vehicles[i];
-            double u = tirage(params->seed, (uint64_t)car->id, (uint64_t)state->t);
-            state->vnew[i] = new_velocity(car, state->occ, params, u);
-        }
-    }
-
-    /* Étape 2 : déplacement. */
-    for (int i = 0; i < n; i++) {
-        Vehicle *car = &state->vehicles[i];
-        if (car->active) {
-            car->x += state->vnew[i];
-            car->v = state->vnew[i];
-        }
-    }
-
-    /* Étape 3, D9 : un véhicule qui dépasse la dernière case quitte la route ; son
-       emplacement redevient libre (D19). */
-    for (int i = 0; i < n; i++) {
-        Vehicle *car = &state->vehicles[i];
-        if (car->active && car->x >= n) {
-            car->active = false;
-            state->exits++;
-        }
-    }
 
     /* Étape 4 : grille à t + 1 ; grid_rebuild vérifie V1 (exclusion). */
     grid_rebuild(state);
@@ -254,7 +274,7 @@ void sim_step(State *state) {
     /* V2 : l'ordre relatif des véhicules restés sur la route est inchangé. Les sortis sont
        les plus avancés, donc la liste après le pas est un préfixe de la liste avant. */
     int count_after = list_order(state, state->order_after);
-    assert(count_after <= count_before);
+    assert(count_after <= state->order_count);
     for (int k = 0; k < count_after; k++) {
         assert(state->order_after[k] == state->order_before[k]);
     }
@@ -272,10 +292,11 @@ void sim_step(State *state) {
 
     /* Étape 6, D21 : entrée en case 0 si elle est libre après les déplacements, vitesse
        bornée par l'écart lu sur la grille à t + 1. */
+    int entered = -1;
     if (state->occ[0] == CELL_FREE && state->queue > 0) {
         int g = gap(state->occ, n, 0, params->v_max);
         int v = params->v_inj < g ? params->v_inj : g;
-        activate(state, 0, v);
+        entered = activate(state, 0, v);
         state->queue--;
         state->entries++;
     }
@@ -288,4 +309,45 @@ void sim_step(State *state) {
     assert(state->queue >= 0 && state->queue <= params->queue_max);
 
     state->t++;
+    return entered;
+}
+
+/* Annule l'entrée faite par step_end (phase 3 : échec de fork). Le véhicule retourne dans la
+   file et son id sera réattribué à la prochaine entrée. */
+void entry_cancel(State *state, int slot) {
+    assert(state != NULL);
+    Vehicle *car = &state->vehicles[slot];
+    assert(car->active && car->x == 0 && state->occ[0] == slot);
+    assert(car->id == state->next_id - 1);
+
+    car->active = false;
+    state->occ[0] = CELL_FREE;
+    state->next_id--;
+    state->queue++;
+    state->entries--;
+    assert(state->queue <= state->params->queue_max);
+}
+
+/* Un pas de t à t + 1, version séquentielle (SPEC.md §5.3). */
+void sim_step(State *state) {
+    assert(state != NULL);
+    int n = state->params->road_length;
+
+    step_begin(state);
+
+    /* Étape 1 : toutes les nouvelles vitesses sur l'état à t, avant tout déplacement (D13). */
+    for (int i = 0; i < n; i++) {
+        if (state->vehicles[i].active) {
+            vehicle_compute(state, i);
+        }
+    }
+
+    /* Étapes 2 et 3 : déplacements et sorties. */
+    for (int i = 0; i < n; i++) {
+        if (state->vehicles[i].active && vehicle_move(state, i)) {
+            state->exits++;
+        }
+    }
+
+    step_end(state);
 }

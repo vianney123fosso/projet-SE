@@ -20,14 +20,26 @@ void render_road(const State *state, char *buf) {
     buf[params->road_length] = '\0';
 }
 
-/* Une ligne par pas (tâche 2, §7). */
-void render_line(const State *state) {
-    assert(state != NULL);
+static void print_status(const State *state) {
     char road[ROAD_LENGTH_MAX + 1];
 
     render_road(state, road);
-    printf("t=%4ld |%s| route=%d file=%d sortis=%ld perdus=%ld\n",
+    printf("t=%4ld |%s| route=%d file=%d sortis=%ld perdus=%ld",
            state->t, road, state_active_count(state), state->queue, state->exits, state->lost);
+}
+
+/* Une ligne par pas (tâche 2, §7). */
+void render_line(const State *state) {
+    assert(state != NULL);
+    print_status(state);
+    printf("\n");
+}
+
+/* Même ligne, suivie du nombre de processus véhicules vivants (phase 3, §5). */
+void render_line_proc(const State *state, int processes) {
+    assert(state != NULL);
+    print_status(state);
+    printf(" proc=%d\n", processes);
 }
 
 /* Écart de chaque véhicule, de l'aval vers l'amont (contrôle de la tâche 2.1). */

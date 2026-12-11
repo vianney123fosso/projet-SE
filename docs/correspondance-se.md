@@ -6,16 +6,17 @@ un choix qu'avec une décision dans `journal.md`.
 
 | Élément du trafic | Élément SE | Problème classique | Mécanisme POSIX envisagé | Décision |
 |-------------------|------------|--------------------|--------------------------|----------|
-| Véhicule | processus créé par `fork` | — | `fork`, `waitpid` | consigne |
-| Sortie d'un véhicule | fin du processus, récupération par le parent | processus zombie | `SIGCHLD`, `waitpid` | |
+| Véhicule | processus créé par `fork` à l'entrée | — | `fork`, `waitpid` | consigne, D23 |
+| Sortie d'un véhicule | fin du processus (`_exit`), récupération par le parent | processus zombie | `waitpid` au pas de la sortie (pas de `SIGCHLD`) | D23 ; V12 |
 | Cellule ou zone de conflit | ressource à accès exclusif | exclusion mutuelle | sémaphore | |
-| État de la route | mémoire partagée | lecteurs/rédacteurs | `shm_open` + `mmap` | |
-| Pas de temps synchrone (D13) | personne ne commence `t+1` avant que tous aient fini `t` | barrière | sémaphores | |
-| Entrée de la route | arrivées → file → première cellule | producteur/consommateur | sémaphores | |
+| État de la route | mémoire partagée | lecteurs/rédacteurs | `mmap(MAP_SHARED \| MAP_ANONYMOUS)` avant tout `fork` | D24 |
+| Pas de temps synchrone (D13) | phase de calcul puis phase de déplacement, chacune close par une barrière pilotée par le parent | barrière | sémaphores non nommés `go[s]`, `done` (`pshared = 1`) | D25 |
+| Écritures disjointes | chaque véhicule n'écrit que son emplacement et sa nouvelle vitesse ; le parent seul écrit la grille | absence de section critique : lectures pendant la phase de calcul, écritures disjointes pendant la phase de déplacement | aucun verrou par case ; l'exclusion découle de la Proposition 1 (`SPEC.md` §5.4) | D26 |
+| Entrée de la route | arrivées → file → première cellule | producteur/consommateur | phase 3 : file gérée par le parent seul, pas de sémaphore | D20 ; non réalisé entre processus |
 | Giratoire saturé | cycle d'attente entre véhicules | interblocage | — | |
 | Priorité à l'anneau | ordre imposé d'acquisition des ressources | prévention de l'interblocage | — | |
 | Passage piéton | ressource disputée par deux types de processus | exclusion entre classes, famine | sémaphores | |
-| Pause, arrêt | commande envoyée aux processus | signaux | `kill`, `sigaction` | |
+| Pause, arrêt | Ctrl-C : le parent lève un indicateur, finit le pas, termine les véhicules | signaux | `sigaction` (parent), `SIG_IGN` (fils), `sem_wait` relancé sur `EINTR` | spec phase 3 ; V14 |
 | Affichage | flux de données vers un processus d'affichage | tube | `pipe`, FIFO | |
 
 ## Conditions de Coffman sur un anneau saturé

@@ -37,6 +37,7 @@ typedef struct {
     int *vnew;           /* nouvelles vitesses, une case par emplacement (D13) */
     long *order_before;  /* id dans l'ordre des positions, à t (contrôle V2) */
     long *order_after;   /* id dans l'ordre des positions, à t + 1 (contrôle V2) */
+    int order_count;     /* nombre d'id dans order_before (contrôle V2) */
     int queue;           /* véhicules en attente d'entrée, D20 */
     long next_id;
     long arrivals, entries, exits, lost;
@@ -47,6 +48,8 @@ void params_default(Params *params);
 void params_check(const Params *params);
 
 void state_init(State *state, const Params *params);
+void state_attach(State *state, const Params *params, Vehicle *vehicles, int *occ, int *vnew,
+                  long *order_before, long *order_after);
 void state_free(State *state);
 int state_place(State *state, int x, int v);
 void grid_rebuild(State *state);
@@ -54,6 +57,11 @@ int state_active_count(const State *state);
 
 int gap(const int *occ, int road_length, int x, int v_max);
 int new_velocity(const Vehicle *car, const int *occ, const Params *params, double u);
+void step_begin(State *state);
+void vehicle_compute(State *state, int i);
+bool vehicle_move(State *state, int i);
+int step_end(State *state);
+void entry_cancel(State *state, int slot);
 void sim_step(State *state);
 
 #endif /* SIM_H */

@@ -2,6 +2,7 @@
 *.o
 phase1_Route_et_Vehicules/build/
 phase1_Route_et_Vehicules/sim
+phase1_Route_et_Vehicules/sim_proc
 
 # Rapport
 rapport/build/
