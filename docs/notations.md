@@ -30,6 +30,7 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 | `ξ` | `tirage` | tirage dans [0, 1), fonction de (graine, id, t) | état (aléatoire) | — | — | D27 |
 | — | `id` | numéro unique d'un véhicule, croissant à chaque entrée | état | — | — | tâche 2 |
 | — | `arrivees`, `entrees`, `sorties`, `perdues` | compteurs cumulés | observable | véhicule | — | D20, tâche 2 |
+| — | `placed` | véhicules posés à la main au départ (tests), sert uniquement au contrôle V4 | observable | véhicule | — | RISQUES.md R20 |
 | `ρ` | — | densité | observable | véh./cellule | véh./km | |
 | `J` | — | débit | observable | véh./pas | véh./h | |
 | `n` | — | nombre de voies (sens à préciser, voir consignes) | paramètre | — | — | consigne |

@@ -40,6 +40,7 @@ typedef struct {
     int queue;           /* véhicules en attente d'entrée, D20 */
     long next_id;
     long arrivals, entries, exits, lost;
+    long placed;         /* véhicules posés à la main, pour V4 uniquement (R20, option 1) */
 } State;
 
 void params_default(Params *params);

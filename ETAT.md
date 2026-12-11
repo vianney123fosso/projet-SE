@@ -18,7 +18,15 @@ identique à la tâche 1 (sortie à t = 12) ; builds normal, `-DVERIFS` et ASan/
 identiques, aucune assertion. Validation de Vianney attendue.
 Sous-tâche 2.4 : code terminé le 11/12. Tirage D27 (`src/alea.c`, valeur de contrôle vérifiée),
 facteur aléatoire, graine `uint64_t`, L ≤ 512. V5, V6, V7 et le tirage dans `tests/` (`make test`),
-tous OK en build normal, `-DVERIFS` et ASan/UBSan. Validation de Vianney attendue (2.1 à 2.4).
+tous OK en build normal, `-DVERIFS` et ASan/UBSan. Sous-tâches 2.1 à 2.4 validées et commitées
+(`b52d4ed`, `8b2c5af`).
+Sous-tâche 2.5 : code terminé le 11/12. Arrivées (tirage d'id 0), file bornée, entrée (D20, D21),
+V4 avec compteur `placed` (R20, option 1). Tests V8, V9, V10 ajoutés. Validée le 11/12.
+Sous-tâche 2.6 : code terminé le 11/12. Ligne de commande (`getopt`, contrôles, code 1), option
+`-o` ajoutée (R27), `trace.csv` et `compteurs.csv` (en-tête avec paramètres et graine, tri par id),
+`balayage_alpha.sh`. Fichiers comparés à l'affichage sur 3 000 pas : aucune incohérence ; V7 par
+`diff` des CSV. 7 tests OK en build normal, `-DVERIFS` et ASan/UBSan.
+Tâche 2 validée le 11/12.
 Spec de la phase 3 (`phase1_Route_et_Vehicules/SPEC_phase3.md`) : proposée, relue, non validée.
 
 ## Fait
@@ -37,8 +45,7 @@ Rien.
 ## Prochaine action
 
 1. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-03.
-2. Valider les sous-tâches 2.1 à 2.4.
-3. Sous-tâche 2.5 : arrivées, file bornée, entrée, V4, V8 à V10 (voir R20 pour V4).
+2. Phase 3 (un processus par véhicule).
 4. Suivre `RISQUES.md` : y revenir quand la tâche concernée arrive.
 
 ## Discussions ouvertes

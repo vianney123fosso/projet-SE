@@ -60,6 +60,7 @@ void state_init(State *state, const Params *params) {
     state->entries = 0;
     state->exits = 0;
     state->lost = 0;
+    state->placed = 0;
 
     for (int i = 0; i < n; i++) {
         state->vehicles[i].active = false;
@@ -82,16 +83,9 @@ void state_free(State *state) {
     state->order_after = NULL;
 }
 
-/* Placement manuel d'une configuration initiale (tâche 2.1). Renvoie l'indice dans la réserve. */
-int state_place(State *state, int x, int v) {
-    assert(state != NULL);
-    const Params *params = state->params;
-    assert(x >= 0 && x < params->road_length);
-    assert(v >= 0 && v <= params->v_max);
-    /* D15 : la configuration initiale doit respecter l'exclusion. */
-    assert(state->occ[x] == CELL_FREE);
-
-    for (int i = 0; i < params->road_length; i++) {
+/* Active un emplacement libre de la réserve en case x (libre), avec un nouvel id (D19, D27). */
+static int activate(State *state, int x, int v) {
+    for (int i = 0; i < state->params->road_length; i++) {
         if (!state->vehicles[i].active) {
             state->vehicles[i].id = state->next_id++;
             state->vehicles[i].x = x;
@@ -102,9 +96,24 @@ int state_place(State *state, int x, int v) {
         }
     }
 
-    /* Impossible : la case x est libre, donc au plus L − 1 véhicules sont actifs. */
+    /* D19 : cas impossible, la case x étant libre, au plus L − 1 véhicules sont actifs. Le
+       « refus » prévu par D19 est un assert : pas de retour silencieux (R23). */
     assert(false);
     return -1;
+}
+
+/* Placement manuel d'une configuration initiale (tests). Renvoie l'indice dans la réserve. */
+int state_place(State *state, int x, int v) {
+    assert(state != NULL);
+    const Params *params = state->params;
+    assert(x >= 0 && x < params->road_length);
+    assert(v >= 0 && v <= params->v_max);
+    /* D15 : la configuration initiale doit respecter l'exclusion. */
+    assert(state->occ[x] == CELL_FREE);
+
+    int i = activate(state, x, v);
+    state->placed++;
+    return i;
 }
 
 void grid_rebuild(State *state) {
@@ -251,7 +260,32 @@ void sim_step(State *state) {
     }
 #endif
 
-    /* Étapes 5 et 6 (arrivée, entrée) : sous-tâche 2.5. */
+    /* Étape 5, D20 : au plus une arrivée par pas, tirage d'id 0 (D27) ; file bornée. */
+    if (tirage(params->seed, 0, (uint64_t)state->t) < params->alpha) {
+        state->arrivals++;
+        if (state->queue < params->queue_max) {
+            state->queue++;
+        } else {
+            state->lost++;
+        }
+    }
+
+    /* Étape 6, D21 : entrée en case 0 si elle est libre après les déplacements, vitesse
+       bornée par l'écart lu sur la grille à t + 1. */
+    if (state->occ[0] == CELL_FREE && state->queue > 0) {
+        int g = gap(state->occ, n, 0, params->v_max);
+        int v = params->v_inj < g ? params->v_inj : g;
+        activate(state, 0, v);
+        state->queue--;
+        state->entries++;
+    }
+
+#ifdef VERIFS
+    /* V4 : conservation. Les véhicules posés à la main comptent à part (R20, option 1). */
+    assert(state->arrivals == state->entries + state->queue + state->lost);
+    assert(state->entries + state->placed == state->exits + state_active_count(state));
+#endif
+    assert(state->queue >= 0 && state->queue <= params->queue_max);
 
     state->t++;
 }

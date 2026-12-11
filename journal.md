@@ -79,6 +79,8 @@ Traitées par la spec de la tâche 2 (D18 à D22) : meneur et écart par la gril
 - [ ] Critères de validation
 - [x] Premier code : afficher une route et un véhicule (tâche 1, code terminé le 07/12, validée par Vianney le 11/12)
 - [x] Spec de la tâche 2 (plusieurs véhicules, entrée, sortie, aléa) validée le 11/12
+- [x] Tâche 2 : plusieurs véhicules, aléa, entrée, sortie, fichiers (validée le 11/12)
 
 ## Séances
 - 11/12 : passage d'opencode à Claude Code. Revue des décisions D1 à D13 : D2, D3, D8 reformulées (D14, D15, D16), D11 abandonnée, D17 ajoutée, D5 reste ouverte. Idées de la tâche 2 consignées comme pistes. Ajout de `docs/`, `rapport/`, `outils/` et de la configuration `.claude/`. Tâche 1 validée. Spec de la tâche 2 validée (`phase1_Route_et_Vehicules/Tache_02_plusieurs_vehicules.md`), décisions D18 à D22. Commits : par Vianney ou par Claude sur son ordre (`CLAUDE.md`). `RISQUES.md` créé. D22 remplacée par D27 (tirage sans état).
+- 11/12 (suite) : tâche 2 terminée et validée (sous-tâches 2.1 à 2.6). D22 remplacée par D27 (tirage sans état). V4 : compteur des véhicules posés à la main (option 1). Option `-o` ajoutée pour l'emplacement des CSV. Observation : saturation de l'entrée pour `v_inj = 0` (`RISQUES.md`, R36).

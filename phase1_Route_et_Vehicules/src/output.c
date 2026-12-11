@@ -1,0 +1,86 @@
+#include "output.h"
+#include <assert.h>
+#include <inttypes.h>
+#include <stdlib.h>
+
+/* Paramètres et graine en tête de chaque fichier (règles du code : données rejouables).
+   %.15g : une valeur saisie avec au plus 15 chiffres significatifs se relit à l'identique. */
+static void write_header(FILE *f, const Params *params) {
+    fprintf(f, "# tache 2 ; L=%d v_max=%d p=%.15g alpha=%.15g v_inj=%d Q_max=%d T=%ld graine=%" PRIu64 "\n",
+            params->road_length, params->v_max, params->p, params->alpha, params->v_inj,
+            params->queue_max, params->steps, params->seed);
+}
+
+static FILE *open_in(const char *dir, const char *name) {
+    char path[4096];
+    int len = snprintf(path, sizeof path, "%s/%s", dir, name);
+    if (len < 0 || (size_t)len >= sizeof path) {
+        fprintf(stderr, "erreur : chemin trop long : %s/%s\n", dir, name);
+        return NULL;
+    }
+    FILE *f = fopen(path, "w");
+    if (f == NULL) {
+        perror(path);
+    }
+    return f;
+}
+
+int output_open(Output *out, const char *dir, const Params *params) {
+    assert(out != NULL && dir != NULL && params != NULL);
+
+    out->trace = open_in(dir, "trace.csv");
+    out->counters = out->trace != NULL ? open_in(dir, "compteurs.csv") : NULL;
+    if (out->trace == NULL || out->counters == NULL) {
+        if (out->trace != NULL) {
+            fclose(out->trace);
+        }
+        return -1;
+    }
+
+    write_header(out->trace, params);
+    fprintf(out->trace, "t,id,x,v\n");
+    write_header(out->counters, params);
+    fprintf(out->counters, "t,arrivees,entrees,sorties,perdues,file,sur_route\n");
+    return 0;
+}
+
+static int compare_by_id(const void *a, const void *b) {
+    const Vehicle *va = *(const Vehicle *const *)a;
+    const Vehicle *vb = *(const Vehicle *const *)b;
+    return (va->id > vb->id) - (va->id < vb->id);
+}
+
+void output_write(Output *out, const State *state) {
+    assert(out != NULL && state != NULL);
+
+    /* Tri par id dans chaque pas (§7) : l'ordre des emplacements n'est pas celui des id. */
+    const Vehicle *active[ROAD_LENGTH_MAX];
+    int count = 0;
+    for (int i = 0; i < state->params->road_length; i++) {
+        if (state->vehicles[i].active) {
+            active[count++] = &state->vehicles[i];
+        }
+    }
+    qsort(active, (size_t)count, sizeof active[0], compare_by_id);
+
+    for (int k = 0; k < count; k++) {
+        fprintf(out->trace, "%ld,%ld,%d,%d\n", state->t, active[k]->id, active[k]->x, active[k]->v);
+    }
+    fprintf(out->counters, "%ld,%ld,%ld,%ld,%ld,%d,%d\n", state->t, state->arrivals,
+            state->entries, state->exits, state->lost, state->queue, count);
+}
+
+int output_close(Output *out) {
+    assert(out != NULL);
+
+    int status = 0;
+    if (ferror(out->trace) || fclose(out->trace) != 0) {
+        perror("trace.csv");
+        status = -1;
+    }
+    if (ferror(out->counters) || fclose(out->counters) != 0) {
+        perror("compteurs.csv");
+        status = -1;
+    }
+    return status;
+}

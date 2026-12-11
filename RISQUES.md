@@ -35,13 +35,14 @@ Statut : `ouvert`, `traité` (avec la décision ou le fichier qui le règle), `a
 
 | ID | Point | Gravité | Tâche concernée | Options | Statut |
 |---|---|---|---|---|---|
-| R20 | Les véhicules placés à la main (V5, V6) ne sont jamais « entrés » : V4 (`entrees = sorties + actifs`) est faux pour eux. | moyenne | 2.5 | compteur `places` à part dans V4 ; ou V4 seulement sur une route partie vide | partiellement traité : V5 et V6 dans `tests/` avec α = 0 ; V4 (`entrees = sorties + actifs`) échoue encore sur ces tests si `-DVERIFS` est actif |
+| R20 | Les véhicules placés à la main (V5, V6) ne sont jamais « entrés » : V4 (`entrees = sorties + actifs`) est faux pour eux. | moyenne | 2.5 | compteur `places` à part dans V4 ; ou V4 seulement sur une route partie vide | partiellement traité : V5 et V6 dans `tests/` avec α = 0 ; traité (option 1, Vianney, 11/12) : compteur `placed`, V4 devient `entrees + placed = sorties + actifs` |
 | R21 | V9 « arrivées / T proche de α » n'a pas de tolérance. Or `docs/validation.md` exige comparaison et tolérance écrites avant le test. | moyenne | 2.5 | fixer une tolérance (par exemple quelques écarts-types de la loi binomiale, √(α(1−α)/T)) | traité : critère à trois écarts-types, T = 10 000 (spec de la tâche 2, §6) |
 | R22 | D22 laisse le choix entre splitmix64 et xorshift ; il faut en choisir un, avec sa source (article ou page de l'auteur) dans `docs/sources.md`. | moyenne | 2.4 | lié à R4–R6 | traité : D22 devient un tirage pur (graine, id, t) ; valeur de contrôle vérifiée le 11/12 |
-| R23 | D19 : « une entrée sans emplacement libre est refusée ». `.claude/rules/code.md` interdit les retours silencieux. | basse | 2.5 | `assert` (cas déclaré impossible) plutôt qu'un refus silencieux | ouvert |
+| R23 | D19 : « une entrée sans emplacement libre est refusée ». `.claude/rules/code.md` interdit les retours silencieux. | basse | 2.5 | `assert` (cas déclaré impossible) plutôt qu'un refus silencieux | appliqué en 2.5 (`assert`) ; à confirmer par Vianney |
 | R24 | Le champ `length` du véhicule a été retiré du code (structure du §3 de la tâche 2, `l = 1`). `docs/notations.md` cite encore `length`. | basse | — | remplacer par « — (l = 1, D12) » | ouvert |
 | R25 | Affichage limité à `v_max ≤ 9` (un chiffre par case). | basse | — | suffisant tant que `v_max ≤ 9` ; contrôlé par `params_check` | ouvert |
-| R26 | La spec fixe la graine en `uint64_t` et `L ≤ 512` dès la tâche 2 ; le code a `unsigned long` et `L ≥ 1` seulement. | basse | 2.4, 2.6 | aligner le code au passage | partiellement traité (2.4) : graine `uint64_t`, L ≤ 512 par `assert` ; message d'erreur et code 1 à la 2.6 (ligne de commande) |
+| R27 | Ajout hors spec en 2.6 : option `-o dossier` (défaut `../donnees`) pour l'emplacement des CSV. Nécessaire pour `balayage_alpha.sh` et pour les règles du code (sorties dans `donnees/`). | basse | 2.6, 3.4 | garder et l'ajouter à la spec ; ou fichiers dans le dossier courant | gardée (Vianney, 11/12) ; à reporter au §4 de la spec de la tâche 2 |
+| R26 | La spec fixe la graine en `uint64_t` et `L ≤ 512` dès la tâche 2 ; le code a `unsigned long` et `L ≥ 1` seulement. | basse | 2.4, 2.6 | aligner le code au passage | traité (2.4, 2.6) : graine `uint64_t`, L ≤ 512, message d'erreur et code 1 en ligne de commande |
 
 ## Modèle et rapport
 
@@ -52,4 +53,5 @@ Statut : `ouvert`, `traité` (avec la décision ou le fichier qui le règle), `a
 | R32 | `references.bib` : `barlovic1998` porte l'eprint cond-mat/9810306 (celui de `evans1999`) ; `sources.md` donne cond-mat/9804170. | moyenne | rapport | vérifier sur arXiv et corriger | ouvert |
 | R33 | LaTeX n'est pas installé sur la machine : le rapport et la bibliographie n'ont jamais été compilés. | moyenne | rapport | installer `texlive` (ou compiler ailleurs) avant de rédiger | ouvert |
 | R34 | La forme de l'écart pour `l > 1` (`x_m − l_m − x`) n'est pas décidée. | basse | évolution « cellules plus fines » | à décider le moment venu | ouvert |
+| R36 | Observation (2.6) : avec `v_inj = 0`, l'entrée sature. Balayage L = 30, p = 0.3, T = 200, graine 7 : 82 entrées pour α = 0.5 comme pour α = 0.9, les autres arrivées vont en file puis sont perdues. Le débit d'entrée, pas α, limite alors le flux. | moyenne | rapport, choix des paramètres des figures | à étudier (capacité de l'entrée en fonction de v_inj et p) avant de tracer débit/densité | ouvert |
 | R35 | H-02 (aval libre) ne tiendra plus au raccordement au giratoire : la sortie deviendra une zone de conflit. | basse | giratoire | relâcher H-02 à ce moment | ouvert |
