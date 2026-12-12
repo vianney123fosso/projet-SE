@@ -83,3 +83,56 @@ Sont invalides :
 - un `t` qui ne croît pas de 1 ;
 - un drapeau inconnu, un marqueur avec des véhicules ou sans cause connue ;
 - des données après le marqueur.
+
+## Segment partagé (`ObsShared`, option `-g`)
+
+Décisions D34, D36 à D38. Structure : `phase1_Route_et_Vehicules/include/obsbus.h`. Segment créé
+par le parent (`memfd_create`), distinct de celui de la simulation.
+
+| Champ | Écrit par | Sens |
+|---|---|---|
+| `topo` | parent, avant le lancement | topologie, comme en tête de fichier |
+| `parent_pid` | parent, avant le lancement | pour reconnaître la mort du parent |
+| `written` (atomique) | parent | observations publiées |
+| `end_cause` (atomique) | parent | 0 tant que la simulation tourne, puis la cause de fin |
+| `end_t` | parent | dernier t publié dans le tampon, −1 si aucun |
+| `empty` | sémaphore, initialisé à K_obs | places libres |
+| `full` | sémaphore, initialisé à 0 | observations publiées, plus le marqueur |
+| `ring[K_obs]` | parent | tampon circulaire ; K_obs = `OBS_SLOTS` = 64 (provisoire) |
+
+Le consommateur est compilé avec la même valeur de `OBS_SLOTS` ; `tap_attach` refuse un segment
+dont la taille ne correspond pas.
+
+**Lancement.** `programme --fd N --dossier D`, par `fork` + `exec`, avant les véhicules. Le parent
+ferme ensuite le descripteur et le segment est marqué `MADV_DONTFORK` : les véhicules n'y ont pas
+accès. Un échec d'`exec` revient au parent par un tube `O_CLOEXEC` : erreur, code 1.
+
+**Producteur** (le parent), pour chaque observation :
+1. attendre `empty`, par tranches de 100 ms ; à chaque tranche, abandonner si Ctrl-C a été reçu,
+   se détacher si le consommateur est terminé ;
+2. copier dans `ring[written mod K_obs]` ;
+3. incrémenter `written`, **puis** poster `full`.
+
+À la fin : écrire `end_cause`, puis poster `full` une fois de plus.
+
+**Consommateur**, à chaque réveil sur `full` :
+- `read < written` : copier `ring[read mod K_obs]`, incrémenter `read`, poster `empty` ;
+- `read = written` : c'est le marqueur de fin.
+
+`written` est incrémenté avant `full` : un réveil dû à une observation trouve toujours
+`read < written`. Le marqueur ne se confond donc jamais avec une observation, et n'a pas besoin
+de place dans le tampon.
+
+Si `getppid()` diffère de `parent_pid` et qu'il ne reste rien à lire, le parent est mort :
+enregistrement interrompu.
+
+**Borne d'avance.** Au plus K_obs observations publiées et non lues ; l'état de la simulation a au
+plus K_obs + 1 pas d'avance sur la dernière observation lue.
+
+`obs_dump --fd N --dossier D` est le consommateur de référence : il écrit `D/direct.obs`,
+identique octet par octet au fichier de `-r` quand la simulation finit normalement.
+
+```
+./sim_proc -T 100 -g ./obs_dump -r ../donnees/ref.obs
+cmp ../donnees/ref.obs ../donnees/direct.obs
+```

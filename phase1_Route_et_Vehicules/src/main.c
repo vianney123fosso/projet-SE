@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     Feed feed;
-    if (feed_open(&feed, &params, options.record) != 0) {
+    if (feed_open(&feed, &params, &options) != 0) {
         output_close(&out);
         return 1;
     }
@@ -44,13 +44,12 @@ int main(int argc, char **argv) {
     if (interrupt_count > 0) {
         fprintf(stderr, "interruption (SIGINT) à t = %ld : arrêt propre\n", state.t);
     }
-    int status = 0;
-    if (feed_close(&feed, interrupt_count > 0 ? OBS_END_INTERRUPTED : OBS_END_NORMAL) != 0) {
+    int cause = interrupt_count > 0 ? OBS_END_INTERRUPTED : OBS_END_NORMAL;
+    /* Les CSV d'abord : complets même si la fenêtre d'affichage reste ouverte longtemps. */
+    int status = output_close(&out) == 0 ? 0 : 1;
+    if (feed_close(&feed, cause) != 0) {
         status = 1;
     }
     state_free(&state);
-    if (output_close(&out) != 0) {
-        status = 1;
-    }
     return status;
 }

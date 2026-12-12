@@ -51,7 +51,7 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
   `cheybani2000b`), hypothèses H-01 à H-03 (proposées).
 - Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
 - `RISQUES.md` : registre des risques et points ouverts (R1–R44).
-- `BUGS.md` : défauts à corriger (B1–B14).
+- `BUGS.md` : défauts à corriger (B1–B15).
 
 ## En cours
 
@@ -70,10 +70,15 @@ dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape
   dans `docs/format_observation.md`. `compare_phases.sh` relance chaque cas avec `-r` : CSV
   inchangés, observations identiques entre les deux versions. Tests `test_observ.c` et
   `interruption_obs.sh`. Les trois commandes de régression passent.
+- **Étape 4 (G2)** : `-g programme` lance un consommateur relié par un tampon partagé de 64
+  observations (`src/obsbus.c`) ; `obs_dump` sert de consommateur de test ; `proc_destroy` et
+  `proc_abort` découpés. Dix scénarios dans `tests/ressource_observable.sh`, aussi avec un tampon
+  d'une seule place (build `k1`) ; sept défauts introduits exprès, tous détectés. Les trois
+  commandes de régression passent.
 
 ## Prochaine action
 
-1. Étape 4 de la tâche 5 (G2 : ressource observable, `-g`).
+1. Étape 5 de la tâche 5 (bilan).
 2. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
 3. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.

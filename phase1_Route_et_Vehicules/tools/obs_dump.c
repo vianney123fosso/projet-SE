@@ -1,9 +1,25 @@
-#include "observ.h"
-#include <inttypes.h>
-#include <string.h>
+#define _POSIX_C_SOURCE 200809L /* nanosleep avec -std=c11 */
 
-/* Affiche un fichier .obs en texte. Codes de retour (D35) : 0 fichier complet, 1 format
-   invalide, 2 enregistrement interrompu (fin de fichier avant le marqueur). */
+#include "obsbus.h"
+#include <errno.h>
+#include <inttypes.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+/* Deux usages (D35) :
+   - obs_dump fichier.obs : affiche un fichier en texte ;
+   - obs_dump --fd N --dossier D : consommateur de la ressource observable (lancé par -g),
+     recopie ce qu'il lit dans D/direct.obs.
+   Codes de retour : 0 flux complet, 1 format invalide, 2 enregistrement interrompu (fin avant
+   le marqueur). */
+
+/* Options de test du mode direct ; −1 : inactive. */
+typedef struct {
+    bool slow;           /* --lent : 50 ms après chaque observation */
+    long pause_after;    /* --pause-apres N : cesse de consommer, surveille le parent */
+    long quit_after;     /* --quitter-apres N : se termine, code 0 */
+} TestOptions;
 
 static const char *cause_name(int cause) {
     switch (cause) {
@@ -68,22 +84,123 @@ static int dump_file(const char *path, bool model_only) {
     return 0;
 }
 
-int main(int argc, char **argv) {
-    bool model_only = false;
-    const char *path = NULL;
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--modele") == 0) {
-            model_only = true;
-        } else if (argv[i][0] != '-' && path == NULL) {
-            path = argv[i];
+static void sleep_ms(long ms) {
+    struct timespec delay = {ms / 1000, (ms % 1000) * 1000000L};
+    while (nanosleep(&delay, &delay) != 0 && errno == EINTR) {
+    }
+}
+
+static int follow(int fd, const char *dir, const TestOptions *options) {
+    ObsTap tap;
+    if (tap_attach(&tap, fd) != 0) {
+        return 1;
+    }
+    char path[4096];
+    int length = snprintf(path, sizeof path, "%s/direct.obs", dir);
+    if (length < 0 || (size_t)length >= sizeof path) {
+        fprintf(stderr, "erreur : chemin trop long : %s\n", dir);
+        return 1;
+    }
+    ObsWriter writer;
+    if (obs_writer_open(&writer, path, &tap.shared->topo) != 0) {
+        return 1;
+    }
+
+    int code = -1;
+    int cause = OBS_END_NONE;
+    while (code < 0) {
+        if (tap.read == options->quit_after) {
+            code = 0;
+            break;
+        }
+        Observation obs;
+        int event;
+        if (tap.read == options->pause_after) {
+            sleep_ms(100);
+            event = tap_parent_alive(&tap) ? TAP_NOTHING : TAP_ORPHAN;
         } else {
-            path = NULL;
+            event = tap_next(&tap, &obs, 100);
+        }
+        switch (event) {
+        case TAP_OBSERVATION:
+            obs_writer_put(&writer, &obs);
+            if (options->slow) {
+                sleep_ms(50);
+            }
+            break;
+        case TAP_END:
+            cause = obs.end_cause;
+            code = 0;
+            break;
+        case TAP_ORPHAN:
+            fprintf(stderr, "parent disparu : enregistrement interrompu\n");
+            code = 2;
+            break;
+        default:
             break;
         }
     }
-    if (path == NULL) {
-        fprintf(stderr, "usage : %s [--modele] fichier.obs\n", argv[0]);
-        return 1;
+    if (obs_writer_close(&writer, cause) != 0) {
+        code = 1;
     }
-    return dump_file(path, model_only);
+    tap_detach(&tap);
+    return code;
+}
+
+static int usage(const char *program) {
+    fprintf(stderr,
+            "usage : %s [--modele] fichier.obs\n"
+            "        %s --fd N --dossier D   (lancé par sim ou sim_proc, option -g)\n"
+            "        options de test : --lent, --pause-apres N, --quitter-apres N\n",
+            program, program);
+    return 1;
+}
+
+/* Entier positif ou nul, ou −1. */
+static long parse_count(const char *text) {
+    char *end;
+    errno = 0;
+    long value = strtol(text, &end, 10);
+    return errno == 0 && end != text && *end == '\0' && value >= 0 && value <= INT32_MAX ? value : -1;
+}
+
+int main(int argc, char **argv) {
+    bool model_only = false;
+    const char *path = NULL;
+    const char *dir = NULL;
+    long fd = -1;
+    TestOptions options = {.slow = false, .pause_after = -1, .quit_after = -1};
+
+    for (int i = 1; i < argc; i++) {
+        long *count = NULL;
+        if (strcmp(argv[i], "--modele") == 0) {
+            model_only = true;
+        } else if (strcmp(argv[i], "--lent") == 0) {
+            options.slow = true;
+        } else if (strcmp(argv[i], "--fd") == 0) {
+            count = &fd;
+        } else if (strcmp(argv[i], "--pause-apres") == 0) {
+            count = &options.pause_after;
+        } else if (strcmp(argv[i], "--quitter-apres") == 0) {
+            count = &options.quit_after;
+        } else if (strcmp(argv[i], "--dossier") == 0 && i + 1 < argc) {
+            dir = argv[++i];
+        } else if (argv[i][0] != '-' && path == NULL) {
+            path = argv[i];
+        } else {
+            return usage(argv[0]);
+        }
+        if (count != NULL) {
+            if (i + 1 >= argc || (*count = parse_count(argv[++i])) < 0) {
+                return usage(argv[0]);
+            }
+        }
+    }
+    if (fd >= 0 && dir != NULL && path == NULL) {
+        return follow((int)fd, dir, &options);
+    }
+    if (path != NULL && fd < 0 && dir == NULL) {
+        return dump_file(path, model_only);
+    }
+    return usage(argv[0]);
 }

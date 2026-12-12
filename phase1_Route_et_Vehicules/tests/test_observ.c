@@ -99,7 +99,8 @@ static size_t record_v5(const char *name, unsigned char *bytes, size_t capacity,
     grid_rebuild(&state);
 
     Feed feed;
-    if (feed_open(&feed, &params, in_tmp(name)) != 0) {
+    Options options = {.dir = tmp_dir, .record = in_tmp(name), .consumer = NULL};
+    if (feed_open(&feed, &params, &options) != 0) {
         exit(1);
     }
     for (int t = 0; t <= 2; t++) {

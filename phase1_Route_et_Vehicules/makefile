@@ -24,12 +24,18 @@ INC_DIR  := include
 TEST_DIR := tests
 BUILD    := build/$(MODE)
 
+# Build de test k1 : OBS_SLOTS=1 sur la ligne de commande, tampon d'une seule observation.
+ifdef OBS_SLOTS
+MODE_CFLAGS += -DOBS_SLOTS=$(OBS_SLOTS)
+endif
+K1 := build/k1/$(MODE)
+
 COMPILE := $(CC) $(CFLAGS) $(MODE_CFLAGS)
 LINK    := $(CC) $(LDFLAGS) $(MODE_LDFLAGS)
 
 HDRS     := $(wildcard $(INC_DIR)/*.h)
 LIB_OBJS := $(addprefix $(BUILD)/,sim.o render.o alea.o output.o proc.o interrupt.o \
-              observ.o topo.o feed.o)
+              observ.o topo.o feed.o obsbus.o)
 PROGS    := $(addprefix $(BUILD)/,sim sim_proc obs_dump)
 TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 test_v9 test_v10 \
               test_proc test_anneau test_observ)
@@ -37,12 +43,12 @@ TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 te
 # Scripts de make check, dans l'ordre. echecs_fork.sh reste manuel (R28).
 CHECK_SCRIPTS := ./compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
                  tests/v14_interruption.sh tests/interruption_sim.sh \
-                 tests/interruption_obs.sh
+                 tests/interruption_obs.sh tests/ressource_observable.sh
 
 # À la racine de la phase : liens vers build/normal, pour l'usage habituel (./sim).
 LINKS := sim sim_proc obs_dump
 
-.PHONY: all run clean debug verifs test check
+.PHONY: all progs k1 run clean debug verifs test check
 
 # sim : version séquentielle (tâche 2, référence). sim_proc : un processus par véhicule (tâche 3).
 all: $(PROGS)
@@ -59,8 +65,13 @@ $(BUILD)/sim: $(BUILD)/main.o $(BUILD)/cli.o $(LIB_OBJS)
 $(BUILD)/sim_proc: $(BUILD)/main_proc.o $(BUILD)/cli.o $(LIB_OBJS)
 	$(LINK) $^ $(LDLIBS) -o $@
 
-# Lecteur de fichiers .obs, en texte (tâche 5).
-$(BUILD)/obs_dump: $(BUILD)/obs_dump.o $(BUILD)/observ.o
+progs: $(PROGS)
+
+k1:
+	$(MAKE) --no-print-directory MODE=$(MODE) BUILD=$(K1) OBS_SLOTS=1 progs
+
+# Lecteur de fichiers .obs et consommateur de test (tâche 5), sans bibliothèque graphique.
+$(BUILD)/obs_dump: $(addprefix $(BUILD)/,obs_dump.o observ.o obsbus.o interrupt.o)
 	$(LINK) $^ $(LDLIBS) -o $@
 
 $(BUILD)/%.o: $(TOOL_DIR)/%.c $(HDRS) | $(BUILD)
@@ -84,12 +95,12 @@ test: $(TESTS) $(BUILD)/obs_dump
 	@for t in $(TESTS); do ./$$t || { echo "ÉCHEC : $$t" >&2; exit 1; }; done
 
 # Régression complète du mode courant ; s'arrête au premier échec et le nomme.
-check: all
+check: all k1
 	@$(MAKE) --no-print-directory MODE=$(MODE) test || \
 	    { echo "make check ($(MODE)) : ÉCHEC dans make test" >&2; exit 1; }
 	@for s in $(CHECK_SCRIPTS); do \
 	    echo "== $$s"; \
-	    BIN=$(BUILD) $$s || { echo "make check ($(MODE)) : ÉCHEC dans $$s" >&2; exit 1; }; \
+	    BIN=$(BUILD) K1=$(K1) $$s || { echo "make check ($(MODE)) : ÉCHEC dans $$s" >&2; exit 1; }; \
 	done
 	@echo "make check ($(MODE)) : OK"
 

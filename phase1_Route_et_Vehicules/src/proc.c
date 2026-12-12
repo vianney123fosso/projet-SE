@@ -317,7 +317,8 @@ int proc_step(Shared *shared) {
     return 0;
 }
 
-static void release(Shared *shared) {
+void proc_release(Shared *shared) {
+    assert(shared != NULL);
     for (int s = 0; s < shared->params.road_length; s++) {
         sem_destroy(&shared->go[s]);
     }
@@ -327,7 +328,7 @@ static void release(Shared *shared) {
     }
 }
 
-void proc_abort(Shared *shared) {
+void proc_kill_vehicles(Shared *shared) {
     assert(shared != NULL);
 
     /* Après une panne, les véhicules peuvent être n'importe où dans le protocole du pas : on
@@ -345,10 +346,9 @@ void proc_abort(Shared *shared) {
             shared->alive--;
         }
     }
-    release(shared);
 }
 
-int proc_destroy(Shared *shared) {
+int proc_stop_vehicles(Shared *shared) {
     assert(shared != NULL);
     State *state = &shared->state;
     int n = shared->params.road_length;
@@ -366,13 +366,27 @@ int proc_destroy(Shared *shared) {
             status = -1;
         }
     }
+    return status;
+}
 
-    /* V12 en fin d'exécution : plus aucun fils à attendre. */
+int proc_check_no_child(void) {
     if (waitpid(-1, NULL, WNOHANG) != -1 || errno != ECHILD) {
         fprintf(stderr, "erreur : il reste des processus fils (V12)\n");
+        return -1;
+    }
+    return 0;
+}
+
+int proc_destroy(Shared *shared) {
+    int status = proc_stop_vehicles(shared);
+    if (proc_check_no_child() != 0) {
         status = -1;
     }
-
-    release(shared);
+    proc_release(shared);
     return status;
+}
+
+void proc_abort(Shared *shared) {
+    proc_kill_vehicles(shared);
+    proc_release(shared);
 }

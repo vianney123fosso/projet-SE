@@ -31,9 +31,20 @@ int proc_place(Shared *shared, int x, int v);
 /* Un pas complet (protocole du §4 de la spec de la phase 3). Renvoie 0, ou −1 (erreur
    système, message déjà écrit). */
 int proc_step(Shared *shared);
-/* Fin : termine et attend tous les véhicules, contrôle V12, libère tout. Renvoie 0 ou −1. */
+
+/* Fin, en étapes : le consommateur des observations est récupéré entre la fin des véhicules et
+   le contrôle V12 (spec de la tâche 5, §4). */
+/* Termine et attend tous les véhicules, entre deux pas. Renvoie 0 ou −1. */
+int proc_stop_vehicles(Shared *shared);
+/* Après une erreur (panne d'un véhicule) : tue et récupère les véhicules. */
+void proc_kill_vehicles(Shared *shared);
+/* V12 : plus aucun processus fils, consommateur compris. Renvoie 0, ou −1 après un message. */
+int proc_check_no_child(void);
+void proc_release(Shared *shared);
+
+/* Enchaînements sans consommateur (tests). proc_destroy : stop, V12, release. Renvoie 0 ou −1.
+   proc_abort : kill, release. */
 int proc_destroy(Shared *shared);
-/* Fin après une erreur (panne d'un véhicule) : tue et récupère les véhicules, libère tout. */
 void proc_abort(Shared *shared);
 
 #endif /* PROC_H */

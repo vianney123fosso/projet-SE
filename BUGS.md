@@ -28,6 +28,7 @@ dans `ETAT.md` les P1 ouverts.
 | B12 | P2 | `make debug` : les tests ne se lient pas, les options ASan/UBSan ne leur sont pas transmises | `makefile` | variable `MODE`, objets et exécutables dans `build/$(MODE)/`, options transmises à toutes les cibles | corrigé (tâche 5, étape 1) |
 | B13 | P2 | `sim` ne gère pas `SIGINT` : trace coupée en pleine ligne | `src/main.c` | même gestionnaire que `sim_proc` (`src/interrupt.c`, D37) ; test `tests/interruption_sim.sh` | corrigé (tâche 5, étape 1) |
 | B14 | P3 | La commande `/fin-session` décrit encore l'ancienne routine (`make debug` puis `./sim`) ; `./sim` est maintenant toujours l'exécutable du mode normal | `.claude/skills/fin-session/SKILL.md` | remplacer par les trois commandes de `.claude/rules/code.md` | ouvert |
+| B15 | P3 | `v14_interruption.sh` attend la fin de `sim_proc` sans limite : si Ctrl-C était ignoré, le test ne finirait pas et remplirait `/tmp` (arrivé le 12/12 avec la première version d'`interruption_sim.sh`, corrigée depuis) | `tests/v14_interruption.sh` | attente bornée, comme dans `interruption_sim.sh` | ouvert |
 
 B1 à B8 viennent de la revue du 12/12 ; B9 à B11 ont été relevés pendant T1 à T4 ;
-B12 à B14 pendant la préparation et l'étape 1 de la tâche 5.
+B12 à B15 pendant la préparation et les étapes 1 à 4 de la tâche 5.

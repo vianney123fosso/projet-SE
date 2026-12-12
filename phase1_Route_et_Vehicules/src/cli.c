@@ -12,13 +12,14 @@ static void usage(const char *prog) {
     fprintf(stderr,
             "usage : %s [-L cases] [-m v_max] [-p p] [-a alpha] [-i v_inj] [-q Q_max]\n"
             "          [-T pas] [-s graine] [-o dossier] [-c depart] [-N n] [-A] [-w T0]\n"
-            "          [-r fichier]\n"
+            "          [-r fichier] [-g programme]\n"
             "  défauts provisoires : -L 30 -m 5 -p 0 -a 0.3 -i 0 -q 10 -T 50 -s 1 -o ../donnees\n"
             "  -c vide|pleine|aleatoire|bouchon : configuration de départ, à l'arrêt (défaut :\n"
             "     vide ; aleatoire en anneau) ; -N : nombre de véhicules pour aleatoire et bouchon\n"
             "  -A : anneau (D29), sans arrivée : -a, -i et -q refusés, -N obligatoire\n"
             "  -w T0 : pas t < T0 non écrits dans les fichiers (défaut 0)\n"
-            "  -r fichier : enregistrer une observation par pas (format .obs, à lire avec ./obs_dump)\n",
+            "  -r fichier : enregistrer une observation par pas (format .obs, à lire avec ./obs_dump)\n"
+            "  -g programme : lancer « programme --fd N --dossier D » pour lire les observations en direct\n",
             prog);
 }
 
@@ -99,12 +100,13 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     params_default(params);
     options->dir = "../donnees";
     options->record = NULL;
+    options->consumer = NULL;
 
     bool seen_flow = false;      /* -a, -i ou -q donnés : refusés en anneau */
     bool seen_start = false;
     bool seen_count = false;
     int opt;
-    while ((opt = getopt(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:r:h")) != -1) {
+    while ((opt = getopt(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:r:g:h")) != -1) {
         if (opt == 'a' || opt == 'i' || opt == 'q') {
             seen_flow = true;
         }
@@ -119,6 +121,7 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
         case 's': params->seed = parse_seed(optarg); break;
         case 'o': options->dir = optarg; break;
         case 'r': options->record = optarg; break;
+        case 'g': options->consumer = optarg; break;
         case 'c': params->start = parse_start(optarg); seen_start = true; break;
         case 'N': params->initial_count = to_int(parse_long(optarg, 'N'), 'N'); seen_count = true; break;
         case 'A': params->ring = true; break;
