@@ -51,22 +51,26 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
   `cheybani2000b`), hypothèses H-01 à H-03 (proposées).
 - Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
 - `RISQUES.md` : registre des risques et points ouverts (R1–R40).
-- `BUGS.md` : défauts à corriger (B1–B11).
+- `BUGS.md` : défauts à corriger (B1–B14).
 
 ## En cours
 
-Rien.
+Tâche 5, interface graphique (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
+dans `CONSIGNES_TACHE5_2026-12-12.md`). Bilan par étape :
+
+- **Étape 0** : T1 à T5 de la revue commitées (sept commits, `ffa0cc5` à `08f5437`).
+- **Étape 1** : `makefile` en trois modes (`MODE=normal|verifs|debug`, un dossier d'objets et
+  d'exécutables par mode), cible `make check`, V13 dans `compare_phases.sh`, Ctrl-C de `sim`
+  (D37, `src/interrupt.c`, `tests/interruption_sim.sh`). Les trois commandes de régression
+  passent. B2, B12, B13 corrigés ; B14 ajouté.
 
 ## Prochaine action
 
-1. Faire les commits préparés le 12/12 s'ils ne sont pas dans `git log`.
-2. **B1 (P1 ouvert, `BUGS.md`)** : réparer `matplotlib` (environnement virtuel `.venv`),
-   prérequis de l'interface graphique.
-3. Interface graphique : spec attendue de Vianney. Ne rien coder avant.
-4. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
+1. Étape 2 de la tâche 5 (documentation).
+2. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
-5. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
-6. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
+3. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
+4. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
 
 La capacité de l'entrée (R39) est reportée au giratoire : ne pas modifier D20 ni D21.
 

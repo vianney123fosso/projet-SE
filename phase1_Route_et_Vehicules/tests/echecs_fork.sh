@@ -6,13 +6,14 @@
 
 set -u
 cd "$(dirname "$0")/.."
+BIN=${BIN:-.}   # dossier des exécutables, relatif à celui de la phase (make check)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 deja=$(ps -L -u "$(id -u)" --no-headers | wc -l)
 (
     ulimit -u $((deja + 5))
-    exec ./sim_proc -L 60 -a 1 -i 5 -p 0.1 -T 300 -o "$tmp" > "$tmp/terminal.txt" 2> "$tmp/erreurs.txt"
+    exec "$BIN/sim_proc" -L 60 -a 1 -i 5 -p 0.1 -T 300 -o "$tmp" > "$tmp/terminal.txt" 2> "$tmp/erreurs.txt"
 )
 code=$?
 echecs=$(sed -n 's/^echecs_fork=//p' "$tmp/terminal.txt")

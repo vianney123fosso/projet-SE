@@ -4,6 +4,7 @@
 
 set -u
 cd "$(dirname "$0")/.."
+BIN=${BIN:-.}   # dossier des exécutables, relatif à celui de la phase (make check)
 tmp=$(mktemp -d)
 pid=
 # Garde-fou : si le test échoue, tuer le groupe pour ne rien laisser derrière soi.
@@ -16,7 +17,7 @@ vivants_du_groupe() {
 }
 
 # setsid : la simulation a son propre groupe, dont l'identifiant est son pid.
-setsid ./sim_proc -L 200 -a 0.8 -p 0.3 -T 10000000 -o "$tmp" > "$tmp/terminal.txt" 2> "$tmp/erreurs.txt" &
+setsid "$BIN/sim_proc" -L 200 -a 0.8 -p 0.3 -T 10000000 -o "$tmp" > "$tmp/terminal.txt" 2> "$tmp/erreurs.txt" &
 pid=$!
 sleep 2
 # Les véhicules naissent et meurent pendant que ps parcourt /proc : une seule photo peut en

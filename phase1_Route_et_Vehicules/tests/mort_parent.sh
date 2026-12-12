@@ -4,6 +4,7 @@
 
 set -u
 cd "$(dirname "$0")/.."
+BIN=${BIN:-.}   # dossier des exécutables, relatif à celui de la phase (make check)
 tmp=$(mktemp -d)
 pid=
 trap '[ -n "$pid" ] && kill -KILL -- "-$pid" 2>/dev/null; rm -rf "$tmp"' EXIT
@@ -14,7 +15,7 @@ vivants_du_groupe() {
     ps -o stat= -g "$1" | grep -vc '^Z'
 }
 
-setsid ./sim_proc -L 200 -a 0.8 -p 0.3 -T 10000000 -o "$tmp" > /dev/null 2>&1 &
+setsid "$BIN/sim_proc" -L 200 -a 0.8 -p 0.3 -T 10000000 -o "$tmp" > /dev/null 2>&1 &
 pid=$!
 sleep 2
 fils=$(pgrep -P "$pid" | wc -l)

@@ -43,7 +43,8 @@ un problème de systèmes d'exploitation et propose une solution.
 ```
 make -C phase1_Route_et_Vehicules          # compile ./sim
 make -C phase1_Route_et_Vehicules run      # compile et lance
-make -C phase1_Route_et_Vehicules debug    # ASan/UBSan, puis ./sim
+make -C phase1_Route_et_Vehicules check    # régression complète ; MODE=verifs ou MODE=debug
+make -C phase1_Route_et_Vehicules debug    # ASan/UBSan, exécutables dans build/debug/
 make -C rapport                            # rapport/build/main.pdf
 ```
 
