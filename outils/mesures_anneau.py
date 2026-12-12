@@ -12,12 +12,16 @@ valeurs validées. Le script ne trace aucune figure : il écrit des CSV dans don
               à mi-chemin entre le front du bouchon et sa queue (anneau) ou la fin de route.
               Un véhicule passe x_m entre t - 1 et t si x(t-1) <= x_m < x(t) (position
               déroulée en anneau ; en route ouverte, une sortie compte si x(t-1) <= x_m).
-              t_k = pas du k-ième passage ; débit = (K - 1) / (t_K - t_1), K = N // 2.
+              t_k = pas du k-ième passage, K = N // 2 ; débit = pente des moindres carrés
+              du rang k en fonction de t_k, pour k = 1 à K. L'estimateur (K - 1) / (t_K - t_1)
+              ne dépend que des deux bornes : à p = 0, où les passages suivent un motif
+              périodique, il est biaisé si K - 1 n'est pas un multiple de la période (R40).
               La mesure n'est retenue que si ces K passages sont le fait de K véhicules
               distincts. Compter au front même surestimerait le débit (les véhicules y
               accélèrent encore) ; compter en x = 0 sur l'anneau tomberait sur la queue du
               bouchon.
-Bibliothèque standard seulement. Lancer depuis n'importe où :
+
+Bibliothèque standard seulement (Python 3.10 ou plus). Lancer depuis n'importe où :
   python3 outils/mesures_anneau.py diagramme -p 0.3
   python3 outils/mesures_anneau.py bouchon -p 0 0.3 0.5
 """
@@ -91,14 +95,22 @@ def crossings(trace_path, road_length, x_m, ring):
     return out
 
 
+def outflow(times):
+    """Débit : pente des moindres carrés du rang k du passage en fonction de son instant t_k."""
+    return statistics.linear_regression(times, range(1, len(times) + 1)).slope
+
+
 def bouchon(args):
+    if args.N < 4:
+        sys.exit("erreur : -N doit valoir au moins 4 (il faut K = N // 2 >= 2 passages)")
     os.makedirs(DEST, exist_ok=True)
     out_path = os.path.join(DEST, f"bouchon_{'anneau' if args.anneau else 'route'}.csv")
     k = args.N // 2
     x_m = args.N - 1 + (args.L - args.N) // 2
     with tempfile.TemporaryDirectory() as tmp, open(out_path, "w", newline="") as out:
         out.write(f"# mesures_anneau.py bouchon (PROVISOIRE, D5 non décidé) ; anneau={int(args.anneau)} "
-                  f"L={args.L} N={args.N} K={k} x_m={x_m} v_max={args.m} T={args.T} graines={args.graines}\n")
+                  f"L={args.L} N={args.N} K={k} x_m={x_m} v_max={args.m} T={args.T} graines={args.graines} "
+                  f"; debit = pente des moindres carres\n")
         w = csv.writer(out)
         w.writerow(["p", "debit_moyen", "debit_ecart_type", "mesures_retenues", "debit_par_graine"])
         for p in args.p:
@@ -115,7 +127,7 @@ def bouchon(args):
                 if len({i for _, i in passes[:k]}) < k:
                     print(f"p = {p}, graine {seed} : un véhicule a fait le tour, mesure écartée", file=sys.stderr)
                     continue
-                values.append((k - 1) / (passes[k - 1][0] - passes[0][0]))
+                values.append(outflow([t for t, _ in passes[:k]]))
             if not values:
                 w.writerow([p, "", "", 0, ""])
                 continue
