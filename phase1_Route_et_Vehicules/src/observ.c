@@ -1,0 +1,185 @@
+#include "observ.h"
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int compare_by_id(const void *a, const void *b) {
+    const ObsVehicle *va = a;
+    const ObsVehicle *vb = b;
+    return (va->id > vb->id) - (va->id < vb->id);
+}
+
+void obs_build(Observation *obs, const State *state, int processes) {
+    assert(obs != NULL && state != NULL);
+
+    memset(obs, 0, sizeof *obs);
+    obs->t = state->t;
+    obs->arrivals = state->arrivals;
+    obs->entries = state->entries;
+    obs->exits = state->exits;
+    obs->lost = state->lost;
+    obs->passages = state->passages;
+    obs->queue = state->queue;
+    obs->processes = processes;
+
+    int count = 0;
+    for (int i = 0; i < state->params->road_length; i++) {
+        const Vehicle *car = &state->vehicles[i];
+        if (car->active) {
+            obs->vehicles[count].id = car->id;
+            obs->vehicles[count].cell = car->x;
+            obs->vehicles[count].v = car->v;
+            count++;
+        }
+    }
+    /* L'ordre des emplacements de la réserve n'est pas celui des id. */
+    qsort(obs->vehicles, (size_t)count, sizeof obs->vehicles[0], compare_by_id);
+    obs->count = count;
+    obs->active = count;
+}
+
+void obs_build_end(Observation *end, int cause, int64_t t) {
+    assert(end != NULL);
+    assert(cause >= OBS_END_NORMAL && cause <= OBS_END_FAULT);
+
+    memset(end, 0, sizeof *end);
+    end->t = t;
+    end->flags = OBS_LAST;
+    end->end_cause = cause;
+}
+
+/* Seuls les véhicules décrits sont écrits. Une erreur reste dans le flux : elle est constatée
+   à la fermeture, comme pour les CSV. */
+static void write_record(FILE *file, const Observation *obs) {
+    assert(obs->count >= 0 && obs->count <= ROAD_LENGTH_MAX);
+    fwrite(obs, OBS_HEADER_SIZE, 1, file);
+    fwrite(obs->vehicles, sizeof obs->vehicles[0], (size_t)obs->count, file);
+}
+
+int obs_writer_open(ObsWriter *writer, const char *path, const ObsTopology *topo) {
+    assert(writer != NULL && path != NULL && topo != NULL);
+
+    writer->path = path;
+    writer->last_t = -1;
+    writer->file = fopen(path, "wb");
+    if (writer->file == NULL) {
+        perror(path);
+        return -1;
+    }
+    fwrite(topo, sizeof *topo, 1, writer->file);
+    return 0;
+}
+
+void obs_writer_put(ObsWriter *writer, const Observation *obs) {
+    assert(writer != NULL && obs != NULL);
+    assert(obs->flags == 0);
+    write_record(writer->file, obs);
+    writer->last_t = obs->t;
+}
+
+int obs_writer_close(ObsWriter *writer, int cause) {
+    assert(writer != NULL);
+
+    if (cause != OBS_END_NONE) {
+        Observation end;
+        obs_build_end(&end, cause, writer->last_t);
+        write_record(writer->file, &end);
+    }
+    int failed = ferror(writer->file);
+    if (fclose(writer->file) != 0) {
+        failed = 1;
+    }
+    writer->file = NULL;
+    if (failed) {
+        fprintf(stderr, "erreur : écriture incomplète de %s\n", writer->path);
+        return -1;
+    }
+    return 0;
+}
+
+static int invalid(ObsReader *reader, const char *error) {
+    reader->error = error;
+    return OBS_READ_INVALID;
+}
+
+int obs_reader_open(ObsReader *reader, const char *path) {
+    assert(reader != NULL && path != NULL);
+
+    memset(reader, 0, sizeof *reader);
+    reader->last_t = -1;
+    reader->file = fopen(path, "rb");
+    if (reader->file == NULL) {
+        return invalid(reader, strerror(errno));
+    }
+
+    /* Le nombre magique et la version d'abord : un fichier court qui n'est pas du format est
+       invalide, pas interrompu. */
+    ObsTopology *topo = &reader->topo;
+    size_t size = fread(topo, 1, sizeof *topo, reader->file);
+    if (ferror(reader->file)) {
+        return invalid(reader, "erreur de lecture");
+    }
+    if (size >= sizeof topo->magic && topo->magic != OBS_MAGIC) {
+        return invalid(reader, "nombre magique inconnu");
+    }
+    if (size >= offsetof(ObsTopology, cell_count) && topo->version != OBS_VERSION) {
+        return invalid(reader, "version inconnue");
+    }
+    if (size < sizeof *topo) {
+        return OBS_READ_TRUNCATED;
+    }
+    if (topo->cell_count < 1 || topo->cell_count > ROAD_LENGTH_MAX) {
+        return invalid(reader, "nombre de cellules hors limites");
+    }
+    return OBS_READ_OBSERVATION;
+}
+
+int obs_reader_next(ObsReader *reader, Observation *obs) {
+    assert(reader != NULL && reader->file != NULL && obs != NULL);
+
+    memset(obs, 0, sizeof *obs);
+    if (fread(obs, OBS_HEADER_SIZE, 1, reader->file) != 1) {
+        return ferror(reader->file) ? invalid(reader, "erreur de lecture") : OBS_READ_TRUNCATED;
+    }
+    if (obs->count < 0 || obs->count > reader->topo.cell_count) {
+        return invalid(reader, "nombre de véhicules hors limites");
+    }
+
+    if (obs->flags == OBS_LAST) {
+        if (obs->count != 0 || obs->end_cause < OBS_END_NORMAL || obs->end_cause > OBS_END_FAULT) {
+            return invalid(reader, "marqueur de fin invalide");
+        }
+        if (fgetc(reader->file) != EOF) {
+            return invalid(reader, "données après le marqueur de fin");
+        }
+        return OBS_READ_END;
+    }
+    if (obs->flags != 0) {
+        return invalid(reader, "drapeaux inconnus");
+    }
+
+    if (reader->started && obs->t != reader->last_t + 1) {
+        return invalid(reader, "t ne croît pas de 1");
+    }
+    size_t count = (size_t)obs->count;
+    if (fread(obs->vehicles, sizeof obs->vehicles[0], count, reader->file) != count) {
+        return ferror(reader->file) ? invalid(reader, "erreur de lecture") : OBS_READ_TRUNCATED;
+    }
+    /* Un lecteur indexe les cellules avec cell : jamais hors de la topologie. */
+    for (size_t k = 0; k < count; k++) {
+        if (obs->vehicles[k].cell < 0 || obs->vehicles[k].cell >= reader->topo.cell_count) {
+            return invalid(reader, "véhicule hors de la topologie");
+        }
+    }
+    reader->started = true;
+    reader->last_t = obs->t;
+    return OBS_READ_OBSERVATION;
+}
+
+void obs_reader_close(ObsReader *reader) {
+    assert(reader != NULL);
+    if (reader->file != NULL) {
+        fclose(reader->file);
+        reader->file = NULL;
+    }
+}

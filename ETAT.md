@@ -66,10 +66,14 @@ dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape
 - **Étape 2** : D33 à D40 dans `journal.md` ; textes reportés dans `SPEC.md`, `CLAUDE.md`,
   `code.md`, `docs/`, `RISQUES.md` (R41 à R44), `.gitignore` ; spec déplacée dans la phase 1,
   brief et analyse dans `docs/` ; B1 passe en P2. Aucun code.
+- **Étape 3 (G1)** : `-r fichier.obs` dans `sim` et `sim_proc`, lecteur `obs_dump`, format décrit
+  dans `docs/format_observation.md`. `compare_phases.sh` relance chaque cas avec `-r` : CSV
+  inchangés, observations identiques entre les deux versions. Tests `test_observ.c` et
+  `interruption_obs.sh`. Les trois commandes de régression passent.
 
 ## Prochaine action
 
-1. Étape 3 de la tâche 5 (G1 : observation et enregistrement).
+1. Étape 4 de la tâche 5 (G2 : ressource observable, `-g`).
 2. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
 3. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.

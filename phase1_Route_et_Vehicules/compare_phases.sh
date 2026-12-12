@@ -1,8 +1,10 @@
 #!/bin/sh
 # Compare la version séquentielle (./sim) et la version multiprocessus (./sim_proc) : mêmes
 # paramètres, même graine, trace.csv et compteurs.csv identiques octet par octet (D28).
+# Chaque cas est relancé avec -r (D35) : CSV inchangés, observations identiques entre les deux
+# versions, sauf le nombre de processus (obs_dump --modele).
 #
-# usage : ./compare_phases.sh [options de ./sim, sauf -o]   une comparaison
+# usage : ./compare_phases.sh [options de ./sim, sauf -o et -r]   une comparaison
 #         ./compare_phases.sh                               suite V11 de la spec de la phase 3,
 #                                                           plus bouchon, anneau et V13
 # Code de retour : 0 si tout est identique, 1 sinon.
@@ -10,12 +12,33 @@
 set -u
 cd "$(dirname "$0")"
 BIN=${BIN:-.}   # dossier des exécutables, relatif à celui de la phase (make check)
-for exe in sim sim_proc; do
+for exe in sim sim_proc obs_dump; do
     [ -x "$BIN/$exe" ] || { echo "erreur : $BIN/$exe absent, lancer make" >&2; exit 1; }
 done
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# Même cas avec -r. Les fichiers .obs et leur texte sont effacés aussitôt : jusqu'à 100 Mo.
+compare_obs() {
+    mkdir -p "$tmp/obs"
+    for exe in sim sim_proc; do
+        ref=$tmp/seq
+        [ "$exe" = sim_proc ] && ref=$tmp/proc
+        "$BIN/$exe" -o "$tmp/obs" -r "$tmp/obs/$exe.obs" "$@" > /dev/null ||
+            { echo "[$*] ./$exe -r a échoué" >&2; return 1; }
+        cmp "$ref/trace.csv" "$tmp/obs/trace.csv" &&
+            cmp "$ref/compteurs.csv" "$tmp/obs/compteurs.csv" ||
+            { echo "[$*] ./$exe : -r modifie les CSV" >&2; return 1; }
+        "$BIN/obs_dump" --modele "$tmp/obs/$exe.obs" > "$tmp/obs/$exe.txt" ||
+            { echo "[$*] obs_dump refuse le fichier de ./$exe" >&2; return 1; }
+        rm -f "$tmp/obs/$exe.obs"
+    done
+    cmp "$tmp/obs/sim.txt" "$tmp/obs/sim_proc.txt" ||
+        { echo "[$*] observations différentes" >&2; return 1; }
+    nb_obs=$(($(wc -l < "$tmp/obs/sim.txt") - 2))
+    rm -f "$tmp/obs/sim.txt" "$tmp/obs/sim_proc.txt"
+}
 
 compare() {
     mkdir -p "$tmp/seq" "$tmp/proc"
@@ -28,7 +51,8 @@ compare() {
     fi
     if cmp -s "$tmp/seq/trace.csv" "$tmp/proc/trace.csv" &&
        cmp -s "$tmp/seq/compteurs.csv" "$tmp/proc/compteurs.csv"; then
-        echo "[$*] identiques ($(wc -l < "$tmp/seq/trace.csv") lignes de trace)"
+        compare_obs "$@" || return 1
+        echo "[$*] identiques ($(wc -l < "$tmp/seq/trace.csv") lignes de trace, $nb_obs observations)"
         return 0
     fi
     echo "[$*] DIFFÉRENTS :"

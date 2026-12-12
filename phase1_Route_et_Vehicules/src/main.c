@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "feed.h"
 #include "interrupt.h"
 #include "output.h"
 #include "render.h"
@@ -8,15 +9,20 @@
 /* Simulation séquentielle (tâche 2) : référence de la phase 3 (D28). */
 int main(int argc, char **argv) {
     Params params;
-    const char *dir;
-    cli_parse(argc, argv, &params, &dir);
+    Options options;
+    cli_parse(argc, argv, &params, &options);
 
     if (interrupt_install() != 0) {
         return 1;
     }
 
     Output out;
-    if (output_open(&out, dir, &params) != 0) {
+    if (output_open(&out, options.dir, &params) != 0) {
+        return 1;
+    }
+    Feed feed;
+    if (feed_open(&feed, &params, options.record) != 0) {
+        output_close(&out);
         return 1;
     }
 
@@ -26,16 +32,25 @@ int main(int argc, char **argv) {
 
     render_line(&state);
     output_write(&out, &state);
+    feed_publish(&feed, &state, 0);
     while (state.t < params.steps && interrupt_count == 0) {
         sim_step(&state);
         render_line(&state);
         output_write(&out, &state);
+        feed_publish(&feed, &state, 0);
     }
 
     /* Même fin que sim_proc sur Ctrl-C (D37) : pas terminé, fichiers complets, code 0. */
     if (interrupt_count > 0) {
         fprintf(stderr, "interruption (SIGINT) à t = %ld : arrêt propre\n", state.t);
     }
+    int status = 0;
+    if (feed_close(&feed, interrupt_count > 0 ? OBS_END_INTERRUPTED : OBS_END_NORMAL) != 0) {
+        status = 1;
+    }
     state_free(&state);
-    return output_close(&out) == 0 ? 0 : 1;
+    if (output_close(&out) != 0) {
+        status = 1;
+    }
+    return status;
 }

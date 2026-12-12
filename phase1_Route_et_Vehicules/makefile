@@ -19,6 +19,7 @@ $(error MODE inconnu : $(MODE) ; valeurs : normal, verifs, debug)
 endif
 
 SRC_DIR  := src
+TOOL_DIR := tools
 INC_DIR  := include
 TEST_DIR := tests
 BUILD    := build/$(MODE)
@@ -27,17 +28,19 @@ COMPILE := $(CC) $(CFLAGS) $(MODE_CFLAGS)
 LINK    := $(CC) $(LDFLAGS) $(MODE_LDFLAGS)
 
 HDRS     := $(wildcard $(INC_DIR)/*.h)
-LIB_OBJS := $(addprefix $(BUILD)/,sim.o render.o alea.o output.o proc.o interrupt.o)
-PROGS    := $(addprefix $(BUILD)/,sim sim_proc)
+LIB_OBJS := $(addprefix $(BUILD)/,sim.o render.o alea.o output.o proc.o interrupt.o \
+              observ.o topo.o feed.o)
+PROGS    := $(addprefix $(BUILD)/,sim sim_proc obs_dump)
 TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 test_v9 test_v10 \
-              test_proc test_anneau)
+              test_proc test_anneau test_observ)
 
 # Scripts de make check, dans l'ordre. echecs_fork.sh reste manuel (R28).
 CHECK_SCRIPTS := ./compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
-                 tests/v14_interruption.sh tests/interruption_sim.sh
+                 tests/v14_interruption.sh tests/interruption_sim.sh \
+                 tests/interruption_obs.sh
 
 # À la racine de la phase : liens vers build/normal, pour l'usage habituel (./sim).
-LINKS := sim sim_proc
+LINKS := sim sim_proc obs_dump
 
 .PHONY: all run clean debug verifs test check
 
@@ -56,6 +59,13 @@ $(BUILD)/sim: $(BUILD)/main.o $(BUILD)/cli.o $(LIB_OBJS)
 $(BUILD)/sim_proc: $(BUILD)/main_proc.o $(BUILD)/cli.o $(LIB_OBJS)
 	$(LINK) $^ $(LDLIBS) -o $@
 
+# Lecteur de fichiers .obs, en texte (tâche 5).
+$(BUILD)/obs_dump: $(BUILD)/obs_dump.o $(BUILD)/observ.o
+	$(LINK) $^ $(LDLIBS) -o $@
+
+$(BUILD)/%.o: $(TOOL_DIR)/%.c $(HDRS) | $(BUILD)
+	$(COMPILE) -c $< -o $@
+
 $(BUILD)/%.o: $(SRC_DIR)/%.c $(HDRS) | $(BUILD)
 	$(COMPILE) -c $< -o $@
 
@@ -68,8 +78,9 @@ $(BUILD):
 run: all
 	$(BUILD)/sim
 
-# Tests en C : scénarios V5 à V10, tirage (D27), processus (V11 en mémoire, V12), anneau (D29).
-test: $(TESTS)
+# Tests en C : scénarios V5 à V10, tirage (D27), processus (V11 en mémoire, V12), anneau (D29),
+# observations (D35 ; lance obs_dump).
+test: $(TESTS) $(BUILD)/obs_dump
 	@for t in $(TESTS); do ./$$t || { echo "ÉCHEC : $$t" >&2; exit 1; }; done
 
 # Régression complète du mode courant ; s'arrête au premier échec et le nomme.

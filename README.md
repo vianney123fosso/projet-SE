@@ -29,6 +29,7 @@ un problème de systèmes d'exploitation et propose une solution.
 │   ├── notations.md          symboles, unités, nature des grandeurs
 │   ├── correspondance-se.md  trafic ↔ systèmes d'exploitation
 │   ├── validation.md         critères de validation (D5)
+│   ├── format_observation.md format des observations (-r, D35)
 │   ├── sources.md            références et statut de vérification
 │   └── lectures/             notes de lecture
 ├── phase1_Route_et_Vehicules/  code de la phase 1 (C11)

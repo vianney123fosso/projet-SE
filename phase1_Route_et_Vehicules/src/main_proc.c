@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "feed.h"
 #include "interrupt.h"
 #include "output.h"
 #include "proc.h"
@@ -8,8 +9,8 @@
 /* Simulation multiprocessus (phase 3) : un processus par véhicule, mêmes sorties que ./sim. */
 int main(int argc, char **argv) {
     Params params;
-    const char *dir;
-    cli_parse(argc, argv, &params, &dir);
+    Options options;
+    cli_parse(argc, argv, &params, &options);
 
     /* Gestionnaire installé avant le premier fork (R2). */
     if (interrupt_install() != 0) {
@@ -17,7 +18,7 @@ int main(int argc, char **argv) {
     }
 
     Output out;
-    if (output_open(&out, dir, &params) != 0) {
+    if (output_open(&out, options.dir, &params) != 0) {
         return 1;
     }
     Shared *shared = proc_create(&params);
@@ -26,15 +27,24 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    Feed feed;
+    if (feed_open(&feed, &params, options.record) != 0) {
+        proc_destroy(shared);
+        output_close(&out);
+        return 1;
+    }
+
     int status = 0;
     if (proc_start(shared) != 0) {
         fprintf(stderr, "erreur : configuration de départ incomplète (fork)\n");
         proc_abort(shared);
+        feed_close(&feed, OBS_END_FAULT);
         output_close(&out);
         return 1;
     }
     render_line_proc(&shared->state, shared->alive);
     output_write(&out, &shared->state);
+    feed_publish(&feed, &shared->state, shared->alive);
     while (shared->state.t < params.steps && interrupt_count == 0) {
         if (proc_step(shared) != 0) {
             status = 1;
@@ -42,15 +52,22 @@ int main(int argc, char **argv) {
         }
         render_line_proc(&shared->state, shared->alive);
         output_write(&out, &shared->state);
+        feed_publish(&feed, &shared->state, shared->alive);
     }
 
     if (interrupt_count > 0) {
         fprintf(stderr, "interruption (SIGINT) à t = %ld : arrêt propre\n", shared->state.t);
     }
     printf("echecs_fork=%ld\n", shared->fork_failures);
+    /* Une panne l'emporte sur une interruption : l'état du pas en cours n'est pas publié (D36). */
+    int cause = interrupt_count > 0 ? OBS_END_INTERRUPTED : OBS_END_NORMAL;
     if (status != 0) {
+        cause = OBS_END_FAULT;
         proc_abort(shared);
     } else if (proc_destroy(shared) != 0) {
+        status = 1;
+    }
+    if (feed_close(&feed, cause) != 0) {
         status = 1;
     }
     if (output_close(&out) != 0) {

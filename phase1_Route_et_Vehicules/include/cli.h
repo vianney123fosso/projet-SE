@@ -3,8 +3,14 @@
 
 #include "sim.h"
 
-/* Lit les options du §4 de la tâche 2 (et -o dossier). Valeur invalide : message et fin avec
-   le code 1 ; -h : aide et fin avec le code 0. */
-void cli_parse(int argc, char **argv, Params *params, const char **dir);
+/* Options qui ne sont pas des paramètres du modèle. */
+typedef struct {
+    const char *dir;       /* -o : dossier des fichiers CSV */
+    const char *record;    /* -r : fichier .obs, ou NULL (D35) */
+} Options;
+
+/* Lit les options du §4 de la tâche 2, -o et -r. Valeur invalide : message et fin avec le
+   code 1 ; -h : aide et fin avec le code 0. */
+void cli_parse(int argc, char **argv, Params *params, Options *options);
 
 #endif /* CLI_H */
