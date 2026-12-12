@@ -44,6 +44,12 @@ int main(int argc, char **argv) {
     }
 
     int status = 0;
+    if (proc_start(shared) != 0) {
+        fprintf(stderr, "erreur : configuration de départ incomplète (fork)\n");
+        proc_abort(shared);
+        output_close(&out);
+        return 1;
+    }
     render_line_proc(&shared->state, shared->alive);
     output_write(&out, &shared->state);
     while (shared->state.t < params.steps && !interrupted) {

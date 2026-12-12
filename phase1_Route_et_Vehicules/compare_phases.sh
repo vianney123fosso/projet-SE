@@ -3,7 +3,8 @@
 # paramètres, même graine, trace.csv et compteurs.csv identiques octet par octet (D28).
 #
 # usage : ./compare_phases.sh [options de ./sim, sauf -o]   une comparaison
-#         ./compare_phases.sh                               suite V11 de la spec de la phase 3
+#         ./compare_phases.sh                               suite V11 de la spec de la phase 3,
+#                                                           plus bouchon et anneau
 # Code de retour : 0 si tout est identique, 1 sinon.
 
 set -u
@@ -46,5 +47,10 @@ for seed in 1 2 3 4 5; do
 done
 for seed in 1 2 3 4 5; do
     compare -L 30 -a 1 -i 5 -p 0.3 -T 500 -s "$seed" || status=1
+done
+# Configurations de départ et anneau (décisions C et E du 11/12).
+compare -L 60 -c bouchon -N 30 -a 0 -p 0.3 -T 300 || status=1
+for seed in 1 2 3; do
+    compare -A -L 60 -N 20 -p 0.3 -T 500 -w 100 -s "$seed" || status=1
 done
 exit $status

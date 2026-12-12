@@ -51,11 +51,11 @@ static void vehicle_loop(Shared *shared, int s) {
         if (wait_sem(&shared->go[s]) != 0) {
             _exit(2);
         }
-        bool exited = vehicle_move(state, s);    /* phase de déplacement */
+        int moved = vehicle_move(state, s);      /* phase de déplacement */
         if (post_sem(&shared->done) != 0) {
             _exit(2);
         }
-        if (exited) {
+        if (moved == MOVE_EXITED) {
             _exit(0);
         }
     }
@@ -155,6 +155,20 @@ int proc_place(Shared *shared, int x, int v) {
     return slot;
 }
 
+/* Configuration de départ (décisions C et E) : mêmes cases et mêmes id que state_start, un
+   processus par véhicule. Renvoie 0, ou −1 si un fork échoue (erreur fatale au départ). */
+int proc_start(Shared *shared) {
+    assert(shared != NULL);
+    int cells[ROAD_LENGTH_MAX];
+    int count = initial_positions(&shared->params, cells);
+    for (int k = 0; k < count; k++) {
+        if (proc_place(shared, cells[k], 0) < 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
 /* Décision B (11/12) : contrôle des véhicules attendus, appelé quand une tranche d'attente
    expire. Une panne se constate par le statut du fils (waitpid), jamais par une durée : un
    fils terminé par un signal, avec un code non nul, ou alors qu'il est encore actif. Un fils
@@ -251,9 +265,11 @@ int proc_step(Shared *shared) {
     int n = shared->params.road_length;
 
     bool was_active[ROAD_LENGTH_MAX];
+    int x_before[ROAD_LENGTH_MAX];
     int count = 0;
     for (int s = 0; s < n; s++) {
         was_active[s] = state->vehicles[s].active;
+        x_before[s] = state->vehicles[s].x;
         count += was_active[s];
     }
     /* V12 : un processus vivant par véhicule actif. */
@@ -267,14 +283,21 @@ int proc_step(Shared *shared) {
         return -1;
     }
 
-    /* Sorties : le véhicule s'est marqué inactif puis a fini par _exit(0). */
+    /* Sorties : le véhicule s'est marqué inactif puis a fini par _exit(0). Passages : sortie,
+       ou retour en tête d'anneau, reconnu à une position qui décroît (D29 : v < L). */
     for (int s = 0; s < n; s++) {
-        if (was_active[s] && !state->vehicles[s].active) {
+        if (!was_active[s]) {
+            continue;
+        }
+        if (!state->vehicles[s].active) {
             /* pid nul : déjà récupéré par check_vehicles pendant l'attente. */
             if (shared->pid[s] > 0 && reap(shared, s) != 0) {
                 return -1;
             }
             state->exits++;
+            state->passages++;
+        } else if (state->vehicles[s].x < x_before[s]) {
+            state->passages++;
         }
     }
 

@@ -16,6 +16,10 @@ void params_default(Params *params) {
     params->queue_max = 10;
     params->steps = 50;
     params->seed = 1;
+    params->ring = false;
+    params->start = START_EMPTY;
+    params->initial_count = 0;
+    params->warmup = 0;
 }
 
 void params_check(const Params *params) {
@@ -28,6 +32,11 @@ void params_check(const Params *params) {
     assert(params->alpha >= 0.0 && params->alpha <= 1.0);
     assert(params->v_inj >= 0 && params->v_inj <= params->v_max);
     assert(params->queue_max >= 0);
+    assert(params->start >= START_EMPTY && params->start <= START_JAM);
+    assert(params->initial_count >= 0 && params->initial_count <= params->road_length);
+    assert(params->warmup >= 0 && params->warmup <= params->steps);
+    /* D29 : pas d'arrivée en mode anneau. */
+    assert(!params->ring || params->alpha == 0.0);
     assert(params->steps >= 0);
 }
 
@@ -72,6 +81,7 @@ void state_attach(State *state, const Params *params, Vehicle *vehicles, int *oc
     state->entries = 0;
     state->exits = 0;
     state->lost = 0;
+    state->passages = 0;
     state->placed = 0;
 
     for (int i = 0; i < n; i++) {
@@ -128,6 +138,17 @@ int state_place(State *state, int x, int v) {
     return i;
 }
 
+/* Configuration de départ choisie par params->start, à l'arrêt (décisions C et E). */
+void state_start(State *state) {
+    assert(state != NULL);
+    int cells[ROAD_LENGTH_MAX];
+    int count = initial_positions(state->params, cells);
+    for (int k = 0; k < count; k++) {
+        state_place(state, cells[k], 0);
+    }
+    grid_rebuild(state);
+}
+
 void grid_rebuild(State *state) {
     assert(state != NULL);
     int n = state->params->road_length;
@@ -160,19 +181,92 @@ int state_active_count(const State *state) {
     return count;
 }
 
-/* D18 : cases libres devant x, plafonné à v_max ; les cases d'indice ≥ L sont libres (H-02). */
-int gap(const int *occ, int road_length, int x, int v_max) {
+/* D18 : cases libres devant x, plafonné à v_max. Route ouverte : les cases d'indice ≥ L sont
+   libres (H-02). Anneau (D29) : les cases se lisent modulo L ; un véhicule seul s'arrête sur
+   sa propre case, donc l'écart ne dépasse pas L − 1. */
+int gap(const int *occ, int road_length, int x, int v_max, bool ring) {
     assert(occ != NULL);
     assert(x >= 0 && x < road_length);
     assert(v_max >= 1);
 
     int g = 0;
-    while (g < v_max && (x + g + 1 >= road_length || occ[x + g + 1] == CELL_FREE)) {
+    while (g < v_max) {
+        int c = x + g + 1;
+        if (c >= road_length) {
+            if (!ring) {
+                g++;
+                continue;
+            }
+            c %= road_length;
+        }
+        if (occ[c] != CELL_FREE) {
+            break;
+        }
         g++;
     }
 
-    assert(g >= 0 && g <= v_max);
+    assert(g >= 0 && g <= v_max && (!ring || g < road_length));
     return g;
+}
+
+/* Cases occupées au départ, de l'aval vers l'amont (ids croissants de l'avant vers l'arrière).
+   Renvoie leur nombre. START_RANDOM : tirage sans remise de N cases parmi L (Fisher-Yates
+   partiel), k-ième tirage = tirage(graine, PLACEMENT_DRAW_ID, k). */
+int initial_positions(const Params *params, int *cells) {
+    assert(params != NULL && cells != NULL);
+    int n = params->road_length;
+    int count = 0;
+
+    switch (params->start) {
+    case START_EMPTY:
+        break;
+    case START_FULL:
+        count = n;
+        for (int k = 0; k < n; k++) {
+            cells[k] = n - 1 - k;
+        }
+        break;
+    case START_JAM:
+        /* En tête de route : le débit se mesure en x = L, loin en aval du front (N − 1), une
+           fois les véhicules sortis du bouchon lancés. */
+        count = params->initial_count;
+        for (int k = 0; k < count; k++) {
+            cells[k] = count - 1 - k;
+        }
+        break;
+    case START_RANDOM: {
+        int pool[ROAD_LENGTH_MAX];
+        for (int c = 0; c < n; c++) {
+            pool[c] = c;
+        }
+        count = params->initial_count;
+        for (int k = 0; k < count; k++) {
+            double u = tirage(params->seed, PLACEMENT_DRAW_ID, (uint64_t)k);
+            int j = k + (int)(u * (double)(n - k));
+            assert(j >= k && j < n);
+            int tmp = pool[k];
+            pool[k] = pool[j];
+            pool[j] = tmp;
+        }
+        /* Tri décroissant (insertion) : l'id 1 est le véhicule le plus en aval. */
+        for (int k = 1; k < count; k++) {
+            int c = pool[k];
+            int m = k - 1;
+            while (m >= 0 && pool[m] < c) {
+                pool[m + 1] = pool[m];
+                m--;
+            }
+            pool[m + 1] = c;
+        }
+        for (int k = 0; k < count; k++) {
+            cells[k] = pool[k];
+        }
+        break;
+    }
+    default:
+        assert(false);
+    }
+    return count;
 }
 
 /* Nouvelle vitesse d'un véhicule (D4) : ne lit que son état, la grille à t, les paramètres et
@@ -191,7 +285,7 @@ int new_velocity(const Vehicle *car, const int *occ, const Params *params, doubl
     }
 
     /* Étape 2, D7 et D18 : la vitesse ne dépasse pas l'écart lu sur la grille à t. */
-    int g = gap(occ, params->road_length, car->x, params->v_max);
+    int g = gap(occ, params->road_length, car->x, params->v_max, params->ring);
     if (v > g) {
         v = g;
     }
@@ -245,19 +339,26 @@ void vehicle_compute(State *state, int i) {
 }
 
 /* Étapes 2 et 3 pour un véhicule : déplacement, puis sortie s'il dépasse la dernière case
-   (D9, D19). N'écrit que l'emplacement i (D26). Renvoie true si le véhicule est sorti. */
-bool vehicle_move(State *state, int i) {
+   (D9, D19) ou retour en tête d'anneau (D29). N'écrit que l'emplacement i (D26). Renvoie
+   MOVE_ON_ROAD, MOVE_EXITED ou MOVE_WRAPPED. */
+int vehicle_move(State *state, int i) {
     assert(state != NULL);
     Vehicle *car = &state->vehicles[i];
+    int n = state->params->road_length;
     assert(car->active);
 
     car->x += state->vnew[i];
     car->v = state->vnew[i];
-    if (car->x >= state->params->road_length) {
-        car->active = false;
-        return true;
+    if (car->x < n) {
+        return MOVE_ON_ROAD;
     }
-    return false;
+    if (state->params->ring) {
+        car->x -= n;   /* v ≤ écart ≤ L − 1 : un seul tour au plus */
+        assert(car->x >= 0 && car->x < n);
+        return MOVE_WRAPPED;
+    }
+    car->active = false;
+    return MOVE_EXITED;
 }
 
 /* Étapes 4 à 6 et contrôles, puis t ← t + 1. Les sorties du pas doivent déjà être comptées
@@ -274,14 +375,29 @@ int step_end(State *state) {
     /* V2 : l'ordre relatif des véhicules restés sur la route est inchangé. Les sortis sont
        les plus avancés, donc la liste après le pas est un préfixe de la liste avant. */
     int count_after = list_order(state, state->order_after);
-    assert(count_after <= state->order_count);
-    for (int k = 0; k < count_after; k++) {
-        assert(state->order_after[k] == state->order_before[k]);
+    if (params->ring) {
+        /* Anneau : même nombre de véhicules, ordre conservé à une rotation près. */
+        int count = state->order_count;
+        assert(count_after == count);
+        int k0 = 0;
+        while (k0 < count && state->order_before[k0] != state->order_after[0]) {
+            k0++;
+        }
+        assert(count == 0 || k0 < count);
+        for (int k = 0; k < count; k++) {
+            assert(state->order_after[k] == state->order_before[(k0 + k) % count]);
+        }
+    } else {
+        assert(count_after <= state->order_count);
+        for (int k = 0; k < count_after; k++) {
+            assert(state->order_after[k] == state->order_before[k]);
+        }
     }
 #endif
 
-    /* Étape 5, D20 : au plus une arrivée par pas, tirage d'id 0 (D27) ; file bornée. */
-    if (tirage(params->seed, 0, (uint64_t)state->t) < params->alpha) {
+    /* Étape 5, D20 : au plus une arrivée par pas, tirage d'id 0 (D27) ; file bornée.
+       Anneau (D29) : ni arrivée ni entrée. */
+    if (!params->ring && tirage(params->seed, 0, (uint64_t)state->t) < params->alpha) {
         state->arrivals++;
         if (state->queue < params->queue_max) {
             state->queue++;
@@ -293,8 +409,8 @@ int step_end(State *state) {
     /* Étape 6, D21 : entrée en case 0 si elle est libre après les déplacements, vitesse
        bornée par l'écart lu sur la grille à t + 1. */
     int entered = -1;
-    if (state->occ[0] == CELL_FREE && state->queue > 0) {
-        int g = gap(state->occ, n, 0, params->v_max);
+    if (!params->ring && state->occ[0] == CELL_FREE && state->queue > 0) {
+        int g = gap(state->occ, n, 0, params->v_max, false);
         int v = params->v_inj < g ? params->v_inj : g;
         entered = activate(state, 0, v);
         state->queue--;
@@ -342,10 +458,17 @@ void sim_step(State *state) {
         }
     }
 
-    /* Étapes 2 et 3 : déplacements et sorties. */
+    /* Étapes 2 et 3 : déplacements, sorties, passages de la limite x = L. */
     for (int i = 0; i < n; i++) {
-        if (state->vehicles[i].active && vehicle_move(state, i)) {
+        if (!state->vehicles[i].active) {
+            continue;
+        }
+        int moved = vehicle_move(state, i);
+        if (moved == MOVE_EXITED) {
             state->exits++;
+        }
+        if (moved != MOVE_ON_ROAD) {
+            state->passages++;
         }
     }
 

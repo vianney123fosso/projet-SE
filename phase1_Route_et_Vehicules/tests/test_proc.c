@@ -22,6 +22,11 @@ static void compare(const char *name, Params params, const Placement *placed, in
         state_free(&seq);
         return;
     }
+    if (n_placed < 0) {
+        /* Configuration de départ de params.start, comme ./sim et ./sim_proc. */
+        state_start(&seq);
+        CHECK(proc_start(shared) == 0, "%s : proc_start", name);
+    }
     for (int k = 0; k < n_placed; k++) {
         state_place(&seq, placed[k].x, placed[k].v);
         CHECK(proc_place(shared, placed[k].x, placed[k].v) >= 0, "%s : proc_place", name);
@@ -36,7 +41,8 @@ static void compare(const char *name, Params params, const Placement *placed, in
         render_road(p, road_proc);
         bool same = strcmp(road_seq, road_proc) == 0 && seq.t == p->t &&
                     seq.arrivals == p->arrivals && seq.entries == p->entries &&
-                    seq.exits == p->exits && seq.lost == p->lost && seq.queue == p->queue;
+                    seq.exits == p->exits && seq.lost == p->lost && seq.queue == p->queue &&
+                    seq.passages == p->passages;
         if (!same && mismatches++ < 3) {
             CHECK(false, "%s, t=%ld : %s / %s", name, t, road_seq, road_proc);
         }
@@ -113,6 +119,39 @@ int main(void) {
         full[x].v = 0;
     }
     compare("charge, route pleine (500 processus)", params, full, params.road_length, NULL, 0);
+
+    /* V13, route pleine par la configuration de départ (décision C) : L = 500, p = 0.2. */
+    params_default(&params);
+    params.road_length = 500;
+    params.alpha = 1.0;
+    params.p = 0.2;
+    params.steps = 3000;
+    params.start = START_FULL;
+    compare("V13, -c pleine (500 processus)", params, NULL, -1, NULL, 0);
+
+    /* Anneau (D29) : les passages se comptent dans le parent (position qui décroît). */
+    for (uint64_t seed = 1; seed <= 3; seed++) {
+        params_default(&params);
+        params.road_length = 40;
+        params.ring = true;
+        params.alpha = 0.0;
+        params.p = 0.3;
+        params.start = START_RANDOM;
+        params.initial_count = 15;
+        params.steps = 1000;
+        params.seed = seed;
+        char name[48];
+        snprintf(name, sizeof name, "anneau N = 15, graine %llu", (unsigned long long)seed);
+        compare(name, params, NULL, -1, NULL, 0);
+    }
+    params_default(&params);
+    params.road_length = 6;
+    params.ring = true;
+    params.alpha = 0.0;
+    params.steps = 4;
+    const Placement ring2[] = {{3, 0}, {0, 0}};
+    const char *const ring2_expected[] = {"0..0..", ".1..1.", "2..2..", "..2..2", ".2..2."};
+    compare("anneau, deux véhicules", params, ring2, 2, ring2_expected, 5);
 
     return check_report("test_proc (phase 3)");
 }

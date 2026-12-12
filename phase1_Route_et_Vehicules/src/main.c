@@ -16,6 +16,7 @@ int main(int argc, char **argv) {
 
     State state;
     state_init(&state, &params);
+    state_start(&state);
 
     render_line(&state);
     output_write(&out, &state);

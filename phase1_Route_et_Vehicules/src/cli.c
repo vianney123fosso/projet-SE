@@ -5,13 +5,18 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 static void usage(const char *prog) {
     fprintf(stderr,
             "usage : %s [-L cases] [-m v_max] [-p p] [-a alpha] [-i v_inj] [-q Q_max]\n"
-            "          [-T pas] [-s graine] [-o dossier]\n"
-            "  défauts provisoires : -L 30 -m 5 -p 0 -a 0.3 -i 0 -q 10 -T 50 -s 1 -o ../donnees\n",
+            "          [-T pas] [-s graine] [-o dossier] [-c depart] [-N n] [-A] [-w T0]\n"
+            "  défauts provisoires : -L 30 -m 5 -p 0 -a 0.3 -i 0 -q 10 -T 50 -s 1 -o ../donnees\n"
+            "  -c vide|pleine|aleatoire|bouchon : configuration de départ, à l'arrêt (défaut :\n"
+            "     vide ; aleatoire en anneau) ; -N : nombre de véhicules pour aleatoire et bouchon\n"
+            "  -A : anneau (D29), sans arrivée : -a, -i et -q refusés, -N obligatoire\n"
+            "  -w T0 : pas t < T0 non écrits dans les fichiers (défaut 0)\n",
             prog);
 }
 
@@ -68,6 +73,18 @@ static void check_ranges(const Params *params) {
     require(params->steps >= 0, "-T doit être positif ou nul");
 }
 
+static int parse_start(const char *text) {
+    static const char *const names[] = {"vide", "pleine", "aleatoire", "bouchon"};
+    static const int values[] = {START_EMPTY, START_FULL, START_RANDOM, START_JAM};
+    for (int k = 0; k < 4; k++) {
+        if (strcmp(text, names[k]) == 0) {
+            return values[k];
+        }
+    }
+    fprintf(stderr, "erreur : -c attend vide, pleine, aleatoire ou bouchon, reçu « %s »\n", text);
+    exit(1);
+}
+
 static int to_int(long value, char option) {
     if (value < -1000000 || value > 1000000) {
         fprintf(stderr, "erreur : -%c hors limites : %ld\n", option, value);
@@ -80,8 +97,14 @@ void cli_parse(int argc, char **argv, Params *params, const char **dir) {
     params_default(params);
     *dir = "../donnees";
 
+    bool seen_flow = false;      /* -a, -i ou -q donnés : refusés en anneau */
+    bool seen_start = false;
+    bool seen_count = false;
     int opt;
-    while ((opt = getopt(argc, argv, "L:m:p:a:i:q:T:s:o:h")) != -1) {
+    while ((opt = getopt(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:h")) != -1) {
+        if (opt == 'a' || opt == 'i' || opt == 'q') {
+            seen_flow = true;
+        }
         switch (opt) {
         case 'L': params->road_length = to_int(parse_long(optarg, 'L'), 'L'); break;
         case 'm': params->v_max = to_int(parse_long(optarg, 'm'), 'm'); break;
@@ -92,6 +115,10 @@ void cli_parse(int argc, char **argv, Params *params, const char **dir) {
         case 'T': params->steps = parse_long(optarg, 'T'); break;
         case 's': params->seed = parse_seed(optarg); break;
         case 'o': *dir = optarg; break;
+        case 'c': params->start = parse_start(optarg); seen_start = true; break;
+        case 'N': params->initial_count = to_int(parse_long(optarg, 'N'), 'N'); seen_count = true; break;
+        case 'A': params->ring = true; break;
+        case 'w': params->warmup = parse_long(optarg, 'w'); break;
         case 'h': usage(argv[0]); exit(0);
         default: usage(argv[0]); exit(1);
         }
@@ -101,5 +128,20 @@ void cli_parse(int argc, char **argv, Params *params, const char **dir) {
         usage(argv[0]);
         exit(1);
     }
+
+    /* Décisions C et E : configuration de départ et anneau. Aucune option ignorée en silence. */
+    if (params->ring) {
+        require(!seen_flow, "-a, -i et -q sont sans objet en anneau (pas d'arrivée, D29)");
+        params->alpha = 0.0;
+        if (!seen_start) {
+            params->start = START_RANDOM;
+        }
+    }
+    bool needs_count = params->start == START_RANDOM || params->start == START_JAM;
+    require(!needs_count || seen_count, "-N est obligatoire avec -c aleatoire ou -c bouchon");
+    require(needs_count || !seen_count, "-N ne s'emploie qu'avec -c aleatoire ou -c bouchon");
     check_ranges(params);
+    require(params->initial_count >= 0 && params->initial_count <= params->road_length,
+            "-N doit être entre 0 et L");
+    require(params->warmup >= 0 && params->warmup <= params->steps, "-w doit être entre 0 et T");
 }

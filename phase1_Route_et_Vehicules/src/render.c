@@ -24,6 +24,12 @@ static void print_status(const State *state) {
     char road[ROAD_LENGTH_MAX + 1];
 
     render_road(state, road);
+    if (state->params->ring) {
+        /* D29 : ni file, ni sortie, ni perte ; le débit se lit sur les passages en x = 0. */
+        printf("t=%4ld |%s| anneau=%d passages=%ld", state->t, road, state_active_count(state),
+               state->passages);
+        return;
+    }
     printf("t=%4ld |%s| route=%d file=%d sortis=%ld perdus=%ld",
            state->t, road, state_active_count(state), state->queue, state->exits, state->lost);
 }
@@ -54,6 +60,6 @@ void render_gaps(const State *state) {
         }
         const Vehicle *car = &state->vehicles[i];
         printf("  id=%ld x=%d v=%d ecart=%d\n", car->id, car->x, car->v,
-               gap(state->occ, params->road_length, car->x, params->v_max));
+               gap(state->occ, params->road_length, car->x, params->v_max, params->ring));
     }
 }

@@ -20,9 +20,9 @@ int main(void) {
     grid_rebuild(&state);
 
     /* Écarts à t = 0 (critère de la sous-tâche 2.1). */
-    CHECK(gap(state.occ, 10, 5, 3) == 3, "écart de A");
-    CHECK(gap(state.occ, 10, 3, 3) == 1, "écart de B");
-    CHECK(gap(state.occ, 10, 0, 3) == 2, "écart de C");
+    CHECK(gap(state.occ, 10, 5, 3, false) == 3, "écart de A");
+    CHECK(gap(state.occ, 10, 3, 3, false) == 1, "écart de B");
+    CHECK(gap(state.occ, 10, 0, 3, false) == 2, "écart de C");
 
     const char *expected[] = {"0..2.2....", ".1..1...3.", "...2..2..."};
     char road[ROAD_LENGTH_MAX + 1];

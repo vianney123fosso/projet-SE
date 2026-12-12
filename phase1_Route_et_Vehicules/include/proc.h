@@ -26,6 +26,7 @@ typedef struct {
 /* Crée le segment et les sémaphores. Renvoie NULL après un message perror. */
 Shared *proc_create(const Params *params);
 /* Pose un véhicule en x (tests) et crée son processus. Renvoie l'emplacement, ou −1. */
+int proc_start(Shared *shared);
 int proc_place(Shared *shared, int x, int v);
 /* Un pas complet (protocole du §4 de la spec de la phase 3). Renvoie 0, ou −1 (erreur
    système, message déjà écrit). */
