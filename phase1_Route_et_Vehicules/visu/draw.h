@@ -6,12 +6,23 @@
 
 /* Dessin de la fenêtre. Avec main.c, seul fichier de visu qui utilise raylib (D33, D41). */
 
+/* Panneau du direct (G4) : la simulation vue par l'affichage. */
+typedef struct {
+    long pid;                    /* processus « simulation » */
+    const char *state;
+    bool alert;                  /* panne ou parent disparu */
+    long lead, slots;            /* observations en attente dans le tampon, K_obs */
+    bool can_stop;               /* bouton actif */
+    bool stop_sent;
+} Panel;
+
 /* Tout ce que montre une image ; aucune donnée de la simulation hors de l'observation (D35). */
 typedef struct {
     const ObsTopology *topo;
     const Observation *obs;      /* NULL si l'enregistrement n'a aucune observation */
     const Timeline *timeline;
-    const char *title;           /* nom du fichier */
+    const Panel *panel;          /* NULL en relecture */
+    const char *title;           /* nom du fichier, ou « en direct » */
     const char *notice;          /* état final ou avertissement, ou NULL */
     bool warning;                /* notice est un avertissement */
     const char *message;         /* information brève (capture), ou NULL */
@@ -22,5 +33,7 @@ typedef struct {
 void draw_open(void);            /* charge la police ; la fenêtre doit être ouverte */
 void draw_close(void);
 void draw_view(const View *view);
+/* Clic gauche sur le bouton d'arrêt pendant cette image. */
+bool draw_stop_clicked(void);
 
 #endif /* DRAW_H */

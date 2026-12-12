@@ -43,7 +43,8 @@ TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 te
 # Scripts de make check, dans l'ordre. echecs_fork.sh reste manuel (R28).
 CHECK_SCRIPTS := ./compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
                  tests/v14_interruption.sh tests/interruption_sim.sh \
-                 tests/interruption_obs.sh tests/ressource_observable.sh
+                 tests/interruption_obs.sh tests/ressource_observable.sh \
+                 tests/source_directe.sh
 
 # À la racine de la phase : liens vers build/normal, pour l'usage habituel (./sim).
 LINKS := sim sim_proc obs_dump
@@ -72,7 +73,8 @@ $(BUILD)/sim: $(BUILD)/main.o $(BUILD)/cli.o $(LIB_OBJS)
 $(BUILD)/sim_proc: $(BUILD)/main_proc.o $(BUILD)/cli.o $(LIB_OBJS)
 	$(LINK) $^ $(LDLIBS) -o $@
 
-progs: $(PROGS)
+# Avec le consommateur de test de source.c (G4), dans les deux valeurs de OBS_SLOTS.
+progs: $(PROGS) $(BUILD)/lecteur_visu
 
 k1:
 	$(MAKE) --no-print-directory MODE=$(MODE) BUILD=$(K1) OBS_SLOTS=1 progs
@@ -92,6 +94,9 @@ $(BUILD)/test_%: $(TEST_DIR)/test_%.c $(TEST_DIR)/check.h $(LIB_OBJS) $(HDRS) | 
 
 $(BUILD)/test_visu: $(TEST_DIR)/test_visu.c $(TEST_DIR)/check.h $(LIB_OBJS) $(VISU_LOGIC) $(HDRS) $(VISU_HDRS)
 	$(COMPILE) -I$(VISU) $< $(VISU_LOGIC) $(LIB_OBJS) $(MODE_LDFLAGS) $(LDFLAGS) $(LDLIBS) -o $@
+
+$(BUILD)/lecteur_visu: $(TEST_DIR)/lecteur_visu.c $(LIB_OBJS) $(BUILD)/visu/source.o $(HDRS) $(VISU_HDRS)
+	$(COMPILE) -I$(VISU) $< $(BUILD)/visu/source.o $(LIB_OBJS) $(MODE_LDFLAGS) $(LDFLAGS) $(LDLIBS) -o $@
 
 $(BUILD)/visu/%.o: $(VISU)/%.c $(HDRS) $(VISU_HDRS) | $(BUILD)
 	mkdir -p $(BUILD)/visu
@@ -119,7 +124,8 @@ build/raylib/police.o: $(VISU)/police/DejaVuSans.ttf
 # -isystem : les en-têtes de raylib ne sont pas soumis à nos avertissements.
 $(VISU_WINDOW): WINDOW_FLAGS := -isystem $(RAYLIB)
 
-$(BUILD)/visu/visu: $(VISU_WINDOW) $(VISU_LOGIC) $(BUILD)/observ.o $(RAYLIB_OBJS) build/raylib/police.o
+$(BUILD)/visu/visu: $(VISU_WINDOW) $(VISU_LOGIC) $(addprefix $(BUILD)/,observ.o obsbus.o interrupt.o) \
+                      $(RAYLIB_OBJS) build/raylib/police.o
 	$(LINK) $^ $(WINDOW_LIBS) $(LDLIBS) -o $@
 
 # Hors de all, test et check (D33). Mode normal : lien visu/visu.
@@ -140,7 +146,7 @@ test: $(TESTS) $(BUILD)/obs_dump
 	@for t in $(TESTS); do ./$$t || { echo "ÉCHEC : $$t" >&2; exit 1; }; done
 
 # Régression complète du mode courant ; s'arrête au premier échec et le nomme.
-check: all k1
+check: all progs k1
 	@$(MAKE) --no-print-directory MODE=$(MODE) test || \
 	    { echo "make check ($(MODE)) : ÉCHEC dans make test" >&2; exit 1; }
 	@for s in $(CHECK_SCRIPTS); do \

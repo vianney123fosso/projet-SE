@@ -1,4 +1,7 @@
+#define _POSIX_C_SOURCE 200809L /* kill avec -std=c11 */
+
 #include "source.h"
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -59,10 +62,92 @@ int source_load(Source *source, const char *path) {
     }
 }
 
+int source_attach(Source *source, int fd) {
+    assert(source != NULL);
+    memset(source, 0, sizeof *source);
+    if (tap_attach(&source->tap, fd) != 0) {
+        return -1;
+    }
+    source->live = true;
+    source->topo = source->tap.shared->topo;
+    source->has_topology = true;
+    source->history = grow(NULL, SOURCE_HISTORY * sizeof source->history[0]);
+    return 0;
+}
+
+bool source_pull(Source *source) {
+    assert(source != NULL && source->live);
+    if (source->ended) {
+        return false;
+    }
+    /* Copie intermédiaire : le marqueur de fin ne doit pas écraser la plus ancienne. */
+    static Observation obs;
+    switch (tap_next(&source->tap, &obs, 0)) {
+    case TAP_OBSERVATION:
+        source->history[source->count % SOURCE_HISTORY] = obs;
+        source->count++;
+        if (source->count - source->first > SOURCE_HISTORY) {
+            source->first++;
+        }
+        return true;
+    case TAP_END:
+        source->end_cause = obs.end_cause;
+        source->ended = true;
+        return false;
+    case TAP_ORPHAN:
+        source->ended = true;
+        return false;
+    default:
+        return false;
+    }
+}
+
+long source_lead(const Source *source) {
+    assert(source != NULL && source->live);
+    return (long)(atomic_load(&source->tap.shared->written) - source->tap.read);
+}
+
+SimState source_state(const Source *source) {
+    assert(source != NULL && source->live);
+    /* end_cause est écrit avant le marqueur : l'état est connu même en pause, quand il reste
+       des observations à lire. */
+    switch (atomic_load(&source->tap.shared->end_cause)) {
+    case OBS_END_NORMAL: return SIM_FINISHED;
+    case OBS_END_INTERRUPTED: return SIM_INTERRUPTED;
+    case OBS_END_FAULT: return SIM_FAULT;
+    default: break;
+    }
+    if (!tap_parent_alive(&source->tap)) {
+        return SIM_ORPHAN;
+    }
+    return source_lead(source) == OBS_SLOTS ? SIM_WAITING : SIM_RUNNING;
+}
+
+bool source_can_stop(const Source *source) {
+    SimState state = source_state(source);
+    return !source->stop_sent && (state == SIM_RUNNING || state == SIM_WAITING);
+}
+
+void source_stop(Source *source) {
+    assert(source != NULL && source->live);
+    /* Un second SIGINT fermerait l'affichage (P1) : un seul envoi. */
+    if (!source_can_stop(source) || !tap_parent_alive(&source->tap)) {
+        return;
+    }
+    source->stop_sent = true;
+    if (kill(source->tap.shared->parent_pid, SIGINT) != 0) {
+        perror("kill");
+    }
+}
+
 void source_get(const Source *source, long index, Observation *obs) {
     assert(source != NULL && obs != NULL);
-    assert(index >= 0 && index < source->count);
+    assert(index >= source->first && index < source->count);
 
+    if (source->live) {
+        *obs = source->history[index % SOURCE_HISTORY];
+        return;
+    }
     const unsigned char *start = source->bytes + source->offsets[index];
     memset(obs, 0, sizeof *obs);
     memcpy(obs, start, OBS_HEADER_SIZE);
@@ -75,5 +160,12 @@ void source_free(Source *source) {
     free(source->offsets);
     source->bytes = NULL;
     source->offsets = NULL;
+    free(source->history);
+    source->history = NULL;
+    if (source->live) {
+        tap_detach(&source->tap);
+        source->live = false;
+    }
+    source->first = 0;
     source->count = 0;
 }

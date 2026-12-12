@@ -55,8 +55,8 @@ Prérequis : `gcc`, `make` ; LaTeX avec `latexmk`, `babel-french`, `siunitx`,
 
 ## Affichage
 
-`visu` relit dans une fenêtre une simulation enregistrée avec `-r`. La simulation, les tests
-et `make check` n'en dépendent pas (D33).
+`visu` montre une simulation dans une fenêtre, en direct (`-g`) ou relue depuis un fichier
+(`-r`). La simulation, les tests et `make check` n'en dépendent pas (D33).
 
 Installation, pour l'affichage seulement : raylib 6.2 et la police sont dans le dépôt
 (`visu/raylib/`, `visu/police/`, D41) ; il faut en plus les en-têtes de X11 et d'OpenGL :
@@ -69,11 +69,12 @@ Depuis `phase1_Route_et_Vehicules/` :
 
 ```
 make && make visu
-./sim_proc -L 60 -a 0.6 -p 0.3 -T 500 -r ../donnees/route.obs
-./visu/visu ../donnees/route.obs
+./sim_proc -L 60 -a 0.6 -p 0.3 -T 500 -g ./visu/visu              # en direct
+./sim_proc -L 60 -a 0.6 -p 0.3 -T 500 -r ../donnees/route.obs     # enregistrer
+./visu/visu ../donnees/route.obs                                  # relire
 ```
 
-La fenêtre s'ouvre en pause, à t = 0.
+En relecture, la fenêtre s'ouvre en pause, à t = 0 ; en direct, elle s'ouvre en lecture.
 
 | Touche | Effet |
 |--------|-------|
@@ -81,10 +82,20 @@ La fenêtre s'ouvre en pause, à t = 0.
 | → et ← | un pas en avant, en arrière |
 | + et − | vitesse de lecture : 1, 2, 5, 10, 20, 60 pas/s |
 | Début, Fin | première, dernière observation |
-| F12 | capture dans `donnees/captures/` |
+| F12 | capture dans `donnees/captures/` (en direct : sous-dossier `captures/` du dossier `-o`) |
 | Échap | quitter |
 
-Codes de retour : 0 à la fermeture de la fenêtre ; 1 si le fichier est invalide ou si la
+En direct, l'affichage règle le rythme : en pause il ne lit plus rien, le tampon de 64
+observations se remplit et la simulation attend (D37). Le panneau de droite donne l'état de la
+simulation et le remplissage du tampon. Le bouton « Arrêter la simulation » équivaut à un
+Ctrl-C. Les 1 000 dernières observations lues sont gardées pour revenir en arrière. À la fin,
+la simulation attend que la fenêtre soit fermée ; un Ctrl-C dans le terminal la ferme aussi.
+Fenêtre fermée en cours de route : la simulation continue seule.
+
+`tests/scenarios_visu.sh` fait passer les cinq scénarios de fin un par un et compte les
+processus restants.
+
+Codes de retour de `visu` : 0 à la fermeture de la fenêtre ; 1 si le fichier est invalide ou si la
 fenêtre ne peut pas s'ouvrir ; 2 si le fichier est coupé avant toute donnée.
 
 ## Avec Claude Code

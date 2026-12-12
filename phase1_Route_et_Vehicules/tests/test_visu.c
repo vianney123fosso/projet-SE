@@ -10,7 +10,7 @@
 #include <string.h>
 #include <unistd.h>
 
-/* G3 : modules de visu sans bibliothèque graphique (source, chronologie, mise en page). */
+/* G3, G4 : modules de visu sans bibliothèque graphique (source, chronologie, mise en page). */
 
 static bool near(float a, double b) {
     return fabs((double)a - b) < 1e-3;
@@ -147,6 +147,66 @@ static void test_timeline(void) {
     CHECK(timeline.current == 0 && !timeline.playing, "aucune observation");
 }
 
+/* Une image de visu en direct : lit ce que demande la chronologie, dans la limite de available. */
+static void feed(Timeline *timeline, long *available) {
+    for (long n = timeline_take_wanted(timeline); n > 0 && *available > 0; n--) {
+        long count = timeline->count + 1;
+        timeline_extend(timeline, count > 5 ? count - 5 : 0, count);   /* cinq gardées */
+        (*available)--;
+    }
+}
+
+static void test_timeline_live(void) {
+    Timeline timeline;
+    long available = 100;
+    timeline_init_live(&timeline);
+    feed(&timeline, &available);
+    CHECK(timeline.count == 1 && timeline.current == 0 && timeline.playing, "direct : état initial");
+    timeline_advance(&timeline, 1.0);
+    feed(&timeline, &available);
+    CHECK(timeline.count == 6 && timeline.current == 5 && timeline.first == 1, "1 s à 5 pas/s : %ld",
+          timeline.count);
+
+    timeline_toggle(&timeline);
+    timeline_advance(&timeline, 10.0);
+    feed(&timeline, &available);
+    CHECK(timeline.count == 6 && available == 94, "en pause, rien n'est lu");
+    timeline_step(&timeline, -2);
+    feed(&timeline, &available);
+    CHECK(timeline.current == 3 && available == 94, "recul dans l'historique");
+    timeline_step(&timeline, 1);
+    feed(&timeline, &available);
+    CHECK(timeline.current == 4 && available == 94, "avance dans l'historique");
+    timeline_step(&timeline, 1);
+    timeline_step(&timeline, 1);
+    timeline_step(&timeline, 1);
+    feed(&timeline, &available);
+    CHECK(timeline.current == 7 && available == 92, "deux pas de plus que l'historique : %ld", available);
+    timeline_step(&timeline, -100);
+    CHECK(timeline.current == timeline.first && timeline.first == 3, "recul borné à la plus ancienne");
+    timeline_last(&timeline);
+    feed(&timeline, &available);
+    CHECK(timeline.current == 7 && available == 92, "Fin : la plus récente déjà lue");
+
+    /* Simulation plus lente que la lecture : pas de rattrapage ensuite. */
+    available = 0;
+    timeline_toggle(&timeline);
+    timeline_advance(&timeline, 2.0);
+    feed(&timeline, &available);
+    CHECK(timeline.current == 7 && timeline.playing && !timeline_at_end(&timeline), "tampon vide");
+    available = 50;
+    feed(&timeline, &available);
+    CHECK(available == 50, "demande non satisfaite abandonnée");
+
+    timeline_close(&timeline);
+    CHECK(timeline_at_end(&timeline) && !timeline.playing, "fin de la simulation");
+    timeline_step(&timeline, 1);
+    feed(&timeline, &available);
+    CHECK(timeline.current == 7 && available == 50, "rien après la fin");
+    timeline_toggle(&timeline);
+    CHECK(timeline.current == 3 && timeline.playing, "relance depuis la plus ancienne");
+}
+
 static void test_layout(void) {
     Params params;
     params_default(&params);
@@ -195,6 +255,7 @@ int main(int argc, char **argv) {
     }
     test_source();
     test_timeline();
+    test_timeline_live();
     test_layout();
-    return check_report("test_visu (G3)");
+    return check_report("test_visu (G3, G4)");
 }

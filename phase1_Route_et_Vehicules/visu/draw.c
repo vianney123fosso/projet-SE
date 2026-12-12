@@ -4,6 +4,9 @@
 
 #define MARGIN 40.0f
 #define HEADER 150.0f    /* hauteur réservée au texte du haut */
+#define PANEL_WIDTH 300.0f
+#define PANEL_TOP 80.0f
+#define PANEL_HEIGHT 130.0f
 #define FOOTER 130.0f    /* légende, position, commandes */
 #define THICKNESS_MIN 14.0f
 #define DIGIT_SCALE_MIN 16.0f   /* en dessous, le chiffre de la vitesse ne se lit plus */
@@ -137,6 +140,44 @@ static void draw_header(const View *view, float width) {
     text(small, counters, MARGIN, 106, INK);
 }
 
+/* Panneau à droite : état de la simulation, remplissage du tampon, bouton d'arrêt. */
+static Rectangle stop_button(void) {
+    float x = (float)GetScreenWidth() - MARGIN - PANEL_WIDTH;
+    return (Rectangle){x, PANEL_TOP + 88, PANEL_WIDTH, 32};
+}
+
+bool draw_stop_clicked(void) {
+    return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+           CheckCollisionPointRec(GetMousePosition(), stop_button());
+}
+
+static void draw_panel(const Panel *panel) {
+    Rectangle button = stop_button();
+    float x = button.x, right = button.x + button.width;
+
+    text(small, TextFormat("simulation (pid %ld)", panel->pid), x, PANEL_TOP, INK_SOFT);
+    text(small, panel->state, x, PANEL_TOP + 22, panel->alert ? WARNING : INK);
+
+    text(small, "tampon", x, PANEL_TOP + 48, INK_SOFT);
+    text_right(small, TextFormat("%ld / %ld observations", panel->lead, panel->slots), right,
+               PANEL_TOP + 48, INK);
+    DrawRectangleRec((Rectangle){x, PANEL_TOP + 72, button.width, 6}, CELL);
+    float filled = (float)panel->lead / (float)panel->slots;
+    DrawRectangleRec((Rectangle){x, PANEL_TOP + 72, button.width * filled, 6}, INK_SOFT);
+
+    const char *label = panel->stop_sent ? "arrêt demandé" : "Arrêter la simulation";
+    float width = MeasureTextEx(small, label, (float)small.baseSize, 0).x;
+    Color ink = panel->can_stop ? INK : INK_SOFT;
+    if (panel->can_stop) {
+        bool over = CheckCollisionPointRec(GetMousePosition(), button);
+        DrawRectangleRec(button, over ? CELL : SURFACE);
+        DrawRectangleLinesEx(button, 1.5f, INK);
+    } else {
+        DrawRectangleRec(button, CELL);
+    }
+    text(small, label, button.x + (button.width - width) / 2, button.y + 7, ink);
+}
+
 static void draw_footer(const View *view, float width, float height) {
     const Timeline *timeline = view->timeline;
     float y = height - FOOTER + 10;
@@ -153,16 +194,22 @@ static void draw_footer(const View *view, float width, float height) {
     }
     text(small, "cases par pas (0 : arrêté)", x + 10, y, INK_SOFT);
 
-    /* Position dans l'enregistrement. */
+    /* Position dans l'enregistrement ; en direct, parmi les observations gardées. */
     float bar_y = y + 40, bar_width = width - 2 * MARGIN;
     DrawRectangleRec((Rectangle){MARGIN, bar_y, bar_width, 4}, CELL);
-    if (timeline->count > 1) {
-        float done = (float)timeline->current / (float)(timeline->count - 1);
+    if (timeline->count - timeline->first > 1) {
+        float done = (float)(timeline->current - timeline->first) /
+                     (float)(timeline->count - 1 - timeline->first);
         DrawRectangleRec((Rectangle){MARGIN, bar_y, bar_width * done, 4}, INK_SOFT);
     }
-    text_right(small, TextFormat("observation %ld / %ld", timeline->count > 0 ? timeline->current + 1 : 0,
-                                 timeline->count),
-               width - MARGIN, y, INK_SOFT);
+    const char *position = TextFormat("observation %ld / %ld",
+                                      timeline->count > 0 ? timeline->current + 1 : 0, timeline->count);
+    if (view->panel != NULL) {
+        position = TextFormat("observation %ld / %ld lues (%ld gardées)",
+                              timeline->count > 0 ? timeline->current + 1 : 0, timeline->count,
+                              timeline->count - timeline->first);
+    }
+    text_right(small, position, width - MARGIN, y, INK_SOFT);
 
     const char *help = "Espace : lecture ou pause   ·   ← → : un pas   ·   + − : vitesse   ·   "
                        "Début, Fin   ·   F12 : capture   ·   Échap : quitter";
@@ -172,8 +219,12 @@ static void draw_footer(const View *view, float width, float height) {
 void draw_view(const View *view) {
     float width = (float)GetScreenWidth(), height = (float)GetScreenHeight();
     ClearBackground(SURFACE);
-    LayoutArea area = {MARGIN, HEADER, width - 2 * MARGIN, height - HEADER - FOOTER};
+    float top = view->panel != NULL ? PANEL_TOP + PANEL_HEIGHT : HEADER;
+    LayoutArea area = {MARGIN, top, width - 2 * MARGIN, height - top - FOOTER};
     draw_road(view, area);
     draw_header(view, width);
+    if (view->panel != NULL) {
+        draw_panel(view->panel);
+    }
     draw_footer(view, width, height);
 }

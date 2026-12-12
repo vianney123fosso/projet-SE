@@ -6,15 +6,20 @@
 #include "source.h"
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
-/* visu fichier.obs : relecture d'un enregistrement (G3). Codes de retour : 0 à la fermeture de
-   la fenêtre, 1 si le fichier est invalide ou la fenêtre impossible à ouvrir, 2 si le fichier
-   est coupé avant toute donnée. */
+/* Deux usages :
+   - visu fichier.obs : relecture d'un enregistrement (G3) ;
+   - visu --fd N --dossier D : consommateur de la ressource observable, lancé par -g (G4).
+   Codes de retour : 0 à la fermeture de la fenêtre, 1 si le fichier ou le segment est invalide
+   ou la fenêtre impossible à ouvrir, 2 si le fichier est coupé avant toute donnée. */
 
-/* Comme ../donnees pour les CSV : à lancer depuis le dossier de la phase. */
+/* En relecture, comme ../donnees pour les CSV : à lancer depuis le dossier de la phase. En
+   direct : D/captures. */
 #define CAPTURE_DIR "../donnees/captures"
 #define MESSAGE_SECONDS 4.0
 
@@ -33,14 +38,13 @@ static const char *base_name(const char *path) {
 }
 
 /* Enregistre l'image en cours de dessin. message reçoit le résultat, à afficher. */
-static void capture(const char *title, int64_t t, char *message, size_t size) {
-    if (mkdir(CAPTURE_DIR, 0777) != 0 && errno != EEXIST) {
-        snprintf(message, size, "capture impossible : %s : %s", CAPTURE_DIR, strerror(errno));
+static void capture(const char *dir, const char *name, int64_t t, char *message, size_t size) {
+    if (mkdir(dir, 0777) != 0 && errno != EEXIST) {
+        snprintf(message, size, "capture impossible : %s : %s", dir, strerror(errno));
         return;
     }
-    char path[512];
-    int length = (int)strcspn(title, ".");
-    snprintf(path, sizeof path, "%s/%.*s_t%06" PRId64 ".png", CAPTURE_DIR, length, title, t);
+    char path[4400];
+    snprintf(path, sizeof path, "%s/%s_t%06" PRId64 ".png", dir, name, t);
     rlDrawRenderBatchActive();   /* envoie à la carte ce qui reste à dessiner */
     Image image = LoadImageFromScreen();
     bool saved = ExportImage(image, path);
@@ -78,16 +82,42 @@ static void handle_keys(Timeline *timeline) {
     }
 }
 
-static const char *end_notice(int cause) {
-    switch (cause) {
+static const char *end_notice(const Source *source) {
+    switch (source->end_cause) {
     case OBS_END_NORMAL: return "fin de la simulation";
-    case OBS_END_INTERRUPTED: return "fin : simulation interrompue (Ctrl-C)";
+    case OBS_END_INTERRUPTED: return "fin : simulation interrompue";
     case OBS_END_FAULT: return "fin : panne d'un véhicule";
-    default: return "enregistrement interrompu : fin du fichier manquante";
+    default:
+        return source->live ? "simulation interrompue (parent disparu)"
+                            : "enregistrement interrompu : fin du fichier manquante";
     }
 }
 
-static int replay(const Source *source, const char *title) {
+static const char *state_name(SimState state) {
+    switch (state) {
+    case SIM_RUNNING: return "en cours";
+    case SIM_WAITING: return "en cours, attend une place";
+    case SIM_FINISHED: return "terminée";
+    case SIM_INTERRUPTED: return "interrompue";
+    case SIM_FAULT: return "panne d'un véhicule";
+    case SIM_ORPHAN: return "parent disparu";
+    }
+    return "";
+}
+
+/* Direct : lit dans le tampon ce que demande la chronologie, et rien de plus. En pause, rien
+   n'est lu : le tampon se remplit et la simulation attend (D37). */
+static void consume(Source *source, Timeline *timeline) {
+    for (long wanted = timeline_take_wanted(timeline); wanted > 0 && source_pull(source); wanted--) {
+        timeline_extend(timeline, source->first, source->count);
+    }
+    if (source->ended && timeline->open) {
+        timeline_close(timeline);
+    }
+}
+
+/* Boucle de la fenêtre, en relecture ou en direct. Renvoie 0 à la fermeture, 1 sans fenêtre. */
+static int show(Source *source, const char *title, const char *capture_dir, const char *capture_name) {
     SetTraceLogLevel(LOG_WARNING);
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
     InitWindow(1200, 700, TextFormat("%s — visu", title));
@@ -101,8 +131,11 @@ static int replay(const Source *source, const char *title) {
 
     static Observation obs;
     Timeline timeline;
-    timeline_init(&timeline, source->count);
-    bool truncated = source->end_cause == OBS_END_NONE;
+    if (source->live) {
+        timeline_init_live(&timeline);
+    } else {
+        timeline_init(&timeline, source->count);
+    }
     char message[640] = "";
     double message_end = 0.0, work = 0.0;
 
@@ -110,19 +143,39 @@ static int replay(const Source *source, const char *title) {
         double start = GetTime();
         handle_keys(&timeline);
         timeline_advance(&timeline, GetFrameTime());
+        Panel panel = {0};
+        if (source->live) {
+            if (draw_stop_clicked()) {
+                source_stop(source);
+            }
+            consume(source, &timeline);
+            SimState state = source_state(source);
+            panel = (Panel){
+                .pid = source->tap.shared->parent_pid,
+                .state = state_name(state),
+                .alert = state == SIM_FAULT || state == SIM_ORPHAN,
+                .lead = source_lead(source),
+                .slots = OBS_SLOTS,
+                .can_stop = source_can_stop(source),
+                .stop_sent = source->stop_sent,
+            };
+        }
         if (source->count > 0) {
             source_get(source, timeline.current, &obs);
         }
 
         bool capturing = IsKeyPressed(KEY_F12);
+        /* Fichier coupé : signalé tout le temps. Sinon, la fin est annoncée à sa place. */
+        bool truncated = !source->live && source->end_cause == OBS_END_NONE;
         bool notice = truncated || timeline_at_end(&timeline);
         View view = {
             .topo = &source->topo,
             .obs = source->count > 0 ? &obs : NULL,
             .timeline = &timeline,
+            .panel = source->live ? &panel : NULL,
             .title = title,
-            .notice = notice ? end_notice(source->end_cause) : NULL,
-            .warning = truncated || source->end_cause == OBS_END_FAULT,
+            .notice = notice ? end_notice(source) : NULL,
+            .warning = source->end_cause == OBS_END_NONE || source->end_cause == OBS_END_FAULT,
             /* Le message de la capture précédente ne doit pas figurer sur une capture. */
             .message = start < message_end && !capturing ? message : NULL,
             .frame_ms = 1000.0 * GetFrameTime(),
@@ -131,7 +184,7 @@ static int replay(const Source *source, const char *title) {
         BeginDrawing();
         draw_view(&view);
         if (capturing) {
-            capture(title, source->count > 0 ? obs.t : 0, message, sizeof message);
+            capture(capture_dir, capture_name, source->count > 0 ? obs.t : 0, message, sizeof message);
             message_end = start + MESSAGE_SECONDS;
         }
         work = GetTime() - start;
@@ -142,22 +195,56 @@ static int replay(const Source *source, const char *title) {
     return 0;
 }
 
-int main(int argc, char **argv) {
-    if (argc != 2 || argv[1][0] == '-') {
-        fprintf(stderr, "usage : %s fichier.obs   (enregistré par ./sim ou ./sim_proc, option -r)\n",
-                argv[0]);
-        return 1;
-    }
+static int replay(const char *path) {
     Source source;
-    int status = source_load(&source, argv[1]);
+    int status = source_load(&source, path);
     if (status == SOURCE_INVALID) {
-        fprintf(stderr, "erreur : %s : %s\n", argv[1], source.error);
+        fprintf(stderr, "erreur : %s : %s\n", path, source.error);
     } else if (status == SOURCE_TRUNCATED) {
-        fprintf(stderr, "%s : enregistrement interrompu\n", argv[1]);
+        fprintf(stderr, "%s : enregistrement interrompu\n", path);
     }
     if (source.has_topology && status != SOURCE_INVALID) {
-        status = replay(&source, base_name(argv[1]));
+        const char *title = base_name(path);
+        char name[256];
+        snprintf(name, sizeof name, "%.*s", (int)strcspn(title, "."), title);
+        status = show(&source, title, CAPTURE_DIR, name);
     }
     source_free(&source);
     return status;
+}
+
+static int follow(int fd, const char *dir) {
+    Source source;
+    if (source_attach(&source, fd) != 0) {
+        return 1;
+    }
+    char captures[4096];
+    int length = snprintf(captures, sizeof captures, "%s/captures", dir);
+    if (length < 0 || (size_t)length >= sizeof captures) {
+        fprintf(stderr, "erreur : chemin trop long : %s\n", dir);
+        source_free(&source);
+        return 1;
+    }
+    int status = show(&source, "en direct", captures, "direct");
+    source_free(&source);
+    return status;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && argv[1][0] != '-') {
+        return replay(argv[1]);
+    }
+    if (argc == 5 && strcmp(argv[1], "--fd") == 0 && strcmp(argv[3], "--dossier") == 0) {
+        char *end;
+        errno = 0;
+        long fd = strtol(argv[2], &end, 10);
+        if (errno == 0 && end != argv[2] && *end == '\0' && fd >= 0 && fd <= INT_MAX) {
+            return follow((int)fd, argv[4]);
+        }
+    }
+    fprintf(stderr,
+            "usage : %s fichier.obs            (enregistré par ./sim ou ./sim_proc, option -r)\n"
+            "        %s --fd N --dossier D     (lancé par ./sim ou ./sim_proc, option -g)\n",
+            argv[0], argv[0]);
+    return 1;
 }

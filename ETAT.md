@@ -55,7 +55,7 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 
 ## En cours
 
-G0 à G3 terminées le 12/12. Contrôle visuel de G3 par Vianney attendu.
+G0 à G4 terminées le 12/12. Contrôle visuel de G3 et G4 par Vianney attendu.
 
 Tâche 5, interface graphique (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
 dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
@@ -93,12 +93,19 @@ dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape
   simulées ; positions comparées à `obs_dump` sur la route (t = 130) et l'anneau (t = 3). Deux
   réglages dus à raylib : sa capture automatique par F12 est coupée à la compilation ; en debug,
   la fuite de 408 octets de GLFW et X11 est exclue du rapport (une fenêtre raylib vide la donne).
+- **Étape 7 (G4)** : `-g ./visu/visu`. Source « tampon » dans `source.c`, testée sans fenêtre par
+  `tests/lecteur_visu.c` et `tests/source_directe.sh` (dans `make check`) ; panneau d'état, bouton
+  d'arrêt, historique de M_obs = 1 000 observations (8,3 Mo, valeur gardée). Cinq scénarios et la
+  panne d'un véhicule joués dans la fenêtre avec touches, clic et Ctrl-C simulés : codes attendus,
+  aucun processus restant. Six défauts introduits dans des copies, tous détectés.
+  Points non fixés par la spec : en direct, la fenêtre s'ouvre en lecture ; la fin de la
+  simulation apparaît dans le panneau dès qu'elle a lieu, même s'il reste des observations à voir.
 
 ## Prochaine action
 
-1. **Contrôle visuel de G3 (Vianney)** : relire V5 et une simulation de 500 pas (`README.md`,
-   « Affichage »).
-2. Étape 7 (G4 : `visu` en direct, relié à la simulation par `-g`).
+1. **Contrôle visuel (Vianney)** : G3, relire V5 et une simulation de 500 pas (`README.md`,
+   « Affichage ») ; G4, `tests/scenarios_visu.sh`. Puis clôture de la tâche 5.
+2. Ligne G3, G4 de `SPEC.md` §10 : texte à proposer à Vianney.
 3. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
 4. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
