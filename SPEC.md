@@ -105,6 +105,6 @@ Non traité : la forme de l'écart pour `l > 1` (`x_m − l_m − x` si `x` est 
 | 2 | Plusieurs véhicules, décélération, aléa, entrée et sortie (`Tache_02_plusieurs_vehicules.md`, sous-tâches 2.1 à 2.6) | validée le 11/12 |
 | 3 | Un processus par véhicule (`Tache_03_processus.md`) | terminée le 11/12 |
 | 4 | Critères de validation et mesures (D5) | à faire |
-| 5 | Interface graphique (`Tache_05_interface.md`, sous-tâches G0 à G4) | G0 : Vianney ; G1, G2 : en cours ; G3, G4 : après D41 |
+| 5 | Interface graphique (`Tache_05_interface.md`, sous-tâches G0 à G4) | G0 : Vianney ; G1, G2 : terminées le 12/12 ; G3, G4 : après D41 |
 
 Le facteur aléatoire (D4 étape 3) est traité à la sous-tâche 2.4, l'entrée et la sortie aux sous-tâches 2.3 et 2.5.
