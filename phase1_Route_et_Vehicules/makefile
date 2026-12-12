@@ -12,7 +12,8 @@ HDRS := $(wildcard $(INC_DIR)/*.h)
 LIB_OBJS := $(OBJ_DIR)/sim.o $(OBJ_DIR)/render.o $(OBJ_DIR)/alea.o $(OBJ_DIR)/output.o $(OBJ_DIR)/proc.o
 
 TESTS := $(OBJ_DIR)/test_tirage $(OBJ_DIR)/test_v5 $(OBJ_DIR)/test_v6 $(OBJ_DIR)/test_v7 \
-         $(OBJ_DIR)/test_v8 $(OBJ_DIR)/test_v9 $(OBJ_DIR)/test_v10 $(OBJ_DIR)/test_proc
+         $(OBJ_DIR)/test_v8 $(OBJ_DIR)/test_v9 $(OBJ_DIR)/test_v10 $(OBJ_DIR)/test_proc \
+         $(OBJ_DIR)/test_anneau
 
 .PHONY: all run clean debug verifs test
 

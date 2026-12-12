@@ -6,9 +6,12 @@
 /* Paramètres et graine en tête de chaque fichier (règles du code : données rejouables).
    %.15g : une valeur saisie avec au plus 15 chiffres significatifs se relit à l'identique. */
 static void write_header(FILE *f, const Params *params) {
-    fprintf(f, "# tache 2 ; L=%d v_max=%d p=%.15g alpha=%.15g v_inj=%d Q_max=%d T=%ld graine=%" PRIu64 "\n",
+    static const char *const start_names[] = {"vide", "pleine", "aleatoire", "bouchon"};
+    fprintf(f, "# tache 2 ; L=%d v_max=%d p=%.15g alpha=%.15g v_inj=%d Q_max=%d T=%ld graine=%" PRIu64
+               " ; anneau=%d depart=%s N=%d T0=%ld\n",
             params->road_length, params->v_max, params->p, params->alpha, params->v_inj,
-            params->queue_max, params->steps, params->seed);
+            params->queue_max, params->steps, params->seed, params->ring ? 1 : 0,
+            start_names[params->start], params->initial_count, params->warmup);
 }
 
 static FILE *open_in(const char *dir, const char *name) {
@@ -40,7 +43,7 @@ int output_open(Output *out, const char *dir, const Params *params) {
     write_header(out->trace, params);
     fprintf(out->trace, "t,id,x,v\n");
     write_header(out->counters, params);
-    fprintf(out->counters, "t,arrivees,entrees,sorties,perdues,file,sur_route\n");
+    fprintf(out->counters, "t,arrivees,entrees,sorties,perdues,file,sur_route,passages\n");
     return 0;
 }
 
@@ -52,6 +55,11 @@ static int compare_by_id(const void *a, const void *b) {
 
 void output_write(Output *out, const State *state) {
     assert(out != NULL && state != NULL);
+
+    /* D29 : les pas de mise en régime (t < T0) ne sont pas écrits. */
+    if (state->t < state->params->warmup) {
+        return;
+    }
 
     /* Tri par id dans chaque pas (§7) : l'ordre des emplacements n'est pas celui des id. */
     const Vehicle *active[ROAD_LENGTH_MAX];
@@ -66,8 +74,8 @@ void output_write(Output *out, const State *state) {
     for (int k = 0; k < count; k++) {
         fprintf(out->trace, "%ld,%ld,%d,%d\n", state->t, active[k]->id, active[k]->x, active[k]->v);
     }
-    fprintf(out->counters, "%ld,%ld,%ld,%ld,%ld,%d,%d\n", state->t, state->arrivals,
-            state->entries, state->exits, state->lost, state->queue, count);
+    fprintf(out->counters, "%ld,%ld,%ld,%ld,%ld,%d,%d,%ld\n", state->t, state->arrivals,
+            state->entries, state->exits, state->lost, state->queue, count, state->passages);
 }
 
 int output_close(Output *out) {

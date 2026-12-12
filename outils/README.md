@@ -12,3 +12,4 @@ Installation : `python3 -m pip install -r outils/requirements.txt`
 
 | Script | Figure produite | Données lues | Section du rapport |
 |--------|-----------------|--------------|--------------------|
+| `mesures_anneau.py` (provisoire, D5 ouverte) | aucune : CSV seulement (`matplotlib` ne se charge pas sur la machine le 11/12 : conflit de version avec NumPy 2) | lance `phase1_Route_et_Vehicules/sim` ; écrit `donnees/anneau/diagramme_p<p>.csv`, `donnees/anneau/bouchon_route.csv`, `bouchon_anneau.csv` | à décider avec D5 |
