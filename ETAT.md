@@ -55,6 +55,8 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 
 ## En cours
 
+G1 et G2 terminées le 12/12, validation de Vianney attendue.
+
 Tâche 5, interface graphique (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
 dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
 
@@ -75,14 +77,24 @@ dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape
   `proc_abort` découpés. Dix scénarios dans `tests/ressource_observable.sh`, aussi avec un tampon
   d'une seule place (build `k1`) ; sept défauts introduits exprès, tous détectés. Les trois
   commandes de régression passent.
+- **Étape 5** : bilan. Non lancés : `tests/echecs_fork.sh` (manuel, R28), `outils/mesures_anneau.py`.
+  Points de la spec à connaître :
+  - dossier du build `k1` : la spec dit `build/k1/`, les consignes `build/k1-$(MODE)/` ; réalisé
+    `build/k1/$(MODE)/` ;
+  - au-delà de la spec : les CSV sont fermés avant d'attendre l'affichage ; le `SIGTERM` du second
+    Ctrl-C part du gestionnaire de signal ; `obs_dump` refuse aussi un véhicule hors de la
+    topologie, un drapeau inconnu et un marqueur mal formé ; un consommateur compilé avec un autre
+    `OBS_SLOTS` est refusé.
 
 ## Prochaine action
 
-1. Étape 5 de la tâche 5 (bilan).
-2. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
+1. **G0 (Vianney)** : essai de la bibliothèque dans `essais/`, puis **D41**. Sur cette machine,
+   `libraylib-dev` n'existe pas dans les paquets : compiler raylib depuis ses sources.
+2. Étapes 6 et 7 (G3, G4 : la fenêtre), après D41.
+3. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
-3. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
-4. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
+4. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
+5. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
 
 La capacité de l'entrée (R39) est reportée au giratoire : ne pas modifier D20 ni D21.
 
