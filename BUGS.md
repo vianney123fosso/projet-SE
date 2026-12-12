@@ -1,0 +1,29 @@
+# Défauts à corriger
+
+Tenu par Claude, créé le 12/12 (`REVUE_CODE_2026-12-12.md`, T5). Contient les défauts du code,
+des tests, des outils et de la documentation en retard sur le code. Les risques et les
+questions ouvertes restent dans `RISQUES.md` ; un défaut qui en vient y renvoie (Rxx).
+
+Priorité : **P1** bloque la tâche suivante ou fausse un résultat ; **P2** gêne la validation
+ou la reprise du travail ; **P3** forme, nettoyage. Classement par priorité, puis ancienneté.
+
+Statut : `ouvert`, `corrigé` (avec le commit), `abandonné` (avec la raison).
+
+À chaque fin de tâche : ajouter les défauts trouvés, mettre à jour les statuts, signaler
+dans `ETAT.md` les P1 ouverts.
+
+| ID | Priorité | Défaut | Fichiers | Correction prévue | Statut |
+|---|---|---|---|---|---|
+| B1 | P1 | `matplotlib` ne se charge pas (conflit avec NumPy 2) : aucune figure ni interface graphique en Python. Bloque la tâche suivante (interface) | `outils/requirements.txt` | environnement virtuel `.venv` (déjà ignoré par git) : `python3 -m venv .venv && .venv/bin/pip install -r outils/requirements.txt` ; vérifier `import matplotlib, numpy` ; figer les versions obtenues dans `requirements.txt` | ouvert |
+| B2 | P2 | Pas de commande unique de régression : `make test` ne lance ni `compare_phases.sh` ni les tests shell ; V13 (deux cas) absent de la suite par défaut de `compare_phases.sh` | `makefile`, `compare_phases.sh` | ajouter les deux cas de V13 à la suite par défaut ; cible `make check` qui lance `make test`, `compare_phases.sh`, `mort_vehicule.sh`, `mort_parent.sh`, `v14_interruption.sh`, s'arrête au premier échec et le nomme ; `echecs_fork.sh` reste manuel (R28) | ouvert |
+| B3 | P2 | `SPEC.md` ne décrit ni l'anneau (D29), ni les configurations de départ (D30), ni la panne d'un véhicule (D31), que le code applique | `SPEC.md` | proposer le texte à Vianney | ouvert |
+| B4 | P3 | Ligne « Séances » de la phase 3 du journal : « R3 en option (a) », alors que D31 s'applique | `journal.md` | proposer la correction à Vianney | ouvert |
+| B5 | P3 | Format de sortie réel (en-tête complété, colonne `passages`) absent du §7 de la spec de la tâche 2 (R38) | `Tache_02_plusieurs_vehicules.md` | reporter le format | ouvert |
+| B6 | P3 | `docs/notations.md` cite encore le champ `length` (R24) | `docs/notations.md` | remplacer par « — (l = 1, D12) » | ouvert |
+| B7 | P3 | `test_proc.c` teste deux fois la route pleine à L = 500 (placement manuel et `START_FULL`) | `tests/test_proc.c` | garder seulement `START_FULL`, qui passe par le même chemin que `sim_proc` | ouvert |
+| B8 | P3 | `echecs_fork.sh` dépend de la charge de la machine (R28) | `tests/echecs_fork.sh` | reste manuel ; à revoir si le test devient nécessaire | ouvert |
+| B9 | P3 | `proc.h` : la déclaration de `proc_start` s'est glissée entre le commentaire de `proc_place` et sa déclaration ; `proc_start` n'a pas de commentaire | `include/proc.h` | remettre le commentaire au bon endroit et décrire `proc_start` | ouvert |
+| B10 | P3 | D29 dit « `-N` obligatoire » avec `-A`. Le code ne l'exige que pour les départs `aleatoire` (défaut en anneau) et `bouchon` ; avec `-c vide` ou `-c pleine`, `-N` est refusé, car le nombre de véhicules est déjà fixé | `src/cli.c`, `journal.md` | garder le code et préciser D29, ou aligner le code ; au choix de Vianney | ouvert |
+| B11 | P3 | Le texte de V14 cite encore `pgrep` sur le nom de l'exécutable ; le test compte les processus non zombies du groupe de la simulation | `Tache_03_processus.md` | reporter la méthode du test | ouvert |
+
+B1 à B8 viennent de la revue du 12/12 ; B9 à B11 ont été relevés pendant T1 à T4.

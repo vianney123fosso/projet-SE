@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-11
+Dernière mise à jour : 2026-12-12
 
 ## Où on en est
 
@@ -32,22 +32,26 @@ Phase 3 (un processus par véhicule) : code terminé et commité le 11/12. `sim_
 build normal, `-DVERIFS` et ASan/UBSan. D23 à D26 et D28 consignés.
 Spec de la tâche 3 (processus) validée, renommée `Tache_03_processus.md` (tâche 4 = critères
 de validation, `SPEC.md` §10).
-Réponses de Vianney A à G (`DECISIONS_A_PRENDRE.md`, `reponses.md`) réalisées le 11/12, non
-commitées : panne d'un véhicule détectée (B, `tests/mort_vehicule.sh`) ; configurations de
+Réponses de Vianney A à G (`DECISIONS_A_PRENDRE.md`, `reponses.md`) réalisées le 11/12 : panne d'un véhicule détectée (B, `tests/mort_vehicule.sh`) ; configurations de
 départ `-c vide|pleine|aleatoire|bouchon`, `-N` (C) ; V13 « route pleine » identique entre
 `sim` et `sim_proc` ; mode anneau `-A`, mise en régime `-w`, colonne `passages` (E b) ;
 `tests/test_anneau.c` ; `outils/mesures_anneau.py` (provisoire) ; sources du tirage vérifiées
 (G). Régression complète OK en build normal, `-DVERIFS`, ASan/UBSan + `-DVERIFS`. Route
 ouverte inchangée par rapport à `1acfaa1`.
+Revue du code le 12/12 (`REVUE_CODE_2026-12-12.md`) : aucun défaut trouvé dans le code C du
+modèle ni du protocole. T1 à T5 réalisées : D29 à D32 dans `journal.md` ; débit de sortie d'un
+bouchon par moindres carrés (R40) ; comptage des processus corrigé dans trois tests ; `BUGS.md`
+créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 
 ## Fait
 
 - Tâche 1 (code et validation).
-- Décisions D1 à D22 et D27 (D22 remplacée par D27 ; statuts dans `journal.md`).
+- Décisions D1 à D32 (statuts dans `journal.md`).
 - Spec de la tâche 2 ; `SPEC.md` §5, §6, §10 réécrits ; notations, sources (ajout
   `cheybani2000b`), hypothèses H-01 à H-03 (proposées).
 - Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
-- `RISQUES.md` : registre des risques et points ouverts (R1–R35).
+- `RISQUES.md` : registre des risques et points ouverts (R1–R40).
+- `BUGS.md` : défauts à corriger (B1–B11).
 
 ## En cours
 
@@ -55,22 +59,22 @@ Rien.
 
 ## Prochaine action
 
-1. Vianney : relire les changements du 11/12 (réponses A à G), valider D29 à D31 (texte
-   proposé à la fin de `DECISIONS_A_PRENDRE.md`) et les choix de R37 ; décider des commits.
-2. R39 : la capacité de l'entrée n'est pas égale au débit de sortie d'un bouchon à p = 0
-   (0,50 contre 0,84) ni à p = 0,3 (0,41 contre 0,47). À trancher avant D5 (critère C-f).
-3. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures
-   sur l'anneau (`donnees/anneau/`).
-4. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
-5. R38 : reporter les ajouts de sortie (en-tête, colonne `passages`) dans la spec de la tâche 2.
+1. Faire les commits préparés le 12/12 s'ils ne sont pas dans `git log`.
+2. **B1 (P1 ouvert, `BUGS.md`)** : réparer `matplotlib` (environnement virtuel `.venv`),
+   prérequis de l'interface graphique.
+3. Interface graphique : spec attendue de Vianney. Ne rien coder avant.
+4. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
+   l'anneau (`donnees/anneau/`).
+5. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
+6. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
+
+La capacité de l'entrée (R39) est reportée au giratoire : ne pas modifier D20 ni D21.
 
 ## Discussions ouvertes
 
 - D5 : critères de validation (`docs/validation.md`).
 - Points à trancher 3 à 5 du journal ; points restants de la revue du 11/12.
 - Plan du rapport (`rapport/chapitres/`) : à valider.
-- `matplotlib` ne se charge pas (conflit avec NumPy 2) : aucune figure possible tant que
-  l'environnement Python n'est pas réparé (environnement virtuel avec `outils/requirements.txt`).
 - `references.bib` : l'entrée `barlovic1998` porte l'eprint cond-mat/9810306 (celui de
   `evans1999`) alors que `sources.md` donne cond-mat/9804170. À vérifier.
 
