@@ -34,6 +34,12 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 | — | `alive` | processus véhicules créés et pas encore attendus (affiché `proc=`) | observable | processus | — | V12 |
 | — | `fork_failures` | échecs de `fork` à l'entrée (affiché `echecs_fork=`) | observable | — | — | spec phase 3 |
 | — | `placed` | véhicules posés à la main au départ (tests), sert uniquement au contrôle V4 | observable | véhicule | — | RISQUES.md R20 |
+| — | `ring` (`-A`) | mode anneau : positions modulo `L`, aucune arrivée | paramètre | booléen | — | D29 (proposée) |
+| — | `start` (`-c`) | configuration de départ : vide, pleine, aléatoire, bouchon (véhicules à l'arrêt) | paramètre | — | — | décisions C, E (11/12) ; D29 (proposée) |
+| `N` | `initial_count` (`-N`) | nombre de véhicules au départ (aléatoire, bouchon) ; constant sur l'anneau | paramètre | véhicule | — | D29 (proposée) |
+| `T0` | `warmup` (`-w`) | pas de mise en régime, non écrits dans les fichiers | paramètre | pas | s (× Δt) | D29 (proposée) |
+| — | `passages` | véhicules ayant franchi la limite `x = L` (sortie, ou retour en 0 sur l'anneau) | observable | véhicule | — | D29 (proposée) |
+| `x_m`, `K` | — | point de mesure et nombre de passages pour le débit de sortie d'un bouchon (`outils/mesures_anneau.py`, provisoires) | paramètre de mesure | cellule, véhicule | — | D5 (ouverte) |
 | `ρ` | — | densité | observable | véh./cellule | véh./km | |
 | `J` | — | débit | observable | véh./pas | véh./h | |
 | `n` | — | nombre de voies (sens à préciser, voir consignes) | paramètre | — | — | consigne |

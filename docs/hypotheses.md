@@ -62,3 +62,14 @@ Aucune hypothèse validée pour l'instant. Les hypothèses seront écrites à l'
 - Testée par : V7 de la tâche 2 (reproductibilité, pas l'indépendance).
 - Statut : proposée
 - Décision liée (journal.md) : D4, D27
+
+### H-04 — Bord périodique (mode anneau)
+- Énoncé (mathématique) : en mode anneau, les cases se lisent modulo `L` : la case `L` est la case 0, pour l'écart comme pour le déplacement ; le nombre de véhicules `N` est constant.
+- Origine : simplification (dispositif de mesure, pas une route réelle)
+- Justification : supprime les effets de l'entrée et de la sortie (R36) ; la densité `ρ = N/L` est fixée, ce qui permet de mesurer le débit en fonction de la densité.
+- Source : aucune pour l'instant (dispositif courant dans la littérature NaSch, endroit précis à trouver si le rapport l'utilise).
+- Traduction SE : même protocole (D23 à D26) ; aucun processus créé ni terminé après le départ.
+- Relâchée à l'étape : route ouverte (H-02) et giratoire.
+- Testée par : `tests/test_anneau.c` (traces calculées à la main, conservation de `N`), V2 cyclique sous `-DVERIFS`.
+- Statut : proposée
+- Décision liée (journal.md) : D29 (proposée)

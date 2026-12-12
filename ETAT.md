@@ -30,7 +30,15 @@ Tâche 2 validée le 11/12.
 Phase 3 (un processus par véhicule) : code terminé et commité le 11/12. `sim_proc`, `src/proc.c`,
 `compare_phases.sh`, tests V11 à V14, échecs de fork, mort du parent (`prctl`, R18) : tous OK en
 build normal, `-DVERIFS` et ASan/UBSan. D23 à D26 et D28 consignés.
-Spec de la phase 3 (`phase1_Route_et_Vehicules/SPEC_phase3.md`) : proposée, relue, non validée.
+Spec de la tâche 3 (processus) validée, renommée `Tache_03_processus.md` (tâche 4 = critères
+de validation, `SPEC.md` §10).
+Réponses de Vianney A à G (`DECISIONS_A_PRENDRE.md`, `reponses.md`) réalisées le 11/12, non
+commitées : panne d'un véhicule détectée (B, `tests/mort_vehicule.sh`) ; configurations de
+départ `-c vide|pleine|aleatoire|bouchon`, `-N` (C) ; V13 « route pleine » identique entre
+`sim` et `sim_proc` ; mode anneau `-A`, mise en régime `-w`, colonne `passages` (E b) ;
+`tests/test_anneau.c` ; `outils/mesures_anneau.py` (provisoire) ; sources du tirage vérifiées
+(G). Régression complète OK en build normal, `-DVERIFS`, ASan/UBSan + `-DVERIFS`. Route
+ouverte inchangée par rapport à `1acfaa1`.
 
 ## Fait
 
@@ -47,16 +55,22 @@ Rien.
 
 ## Prochaine action
 
-1. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-03.
-2. Ligne de la phase 3 dans `SPEC.md` §10 (texte proposé, accord attendu).
-3. Trancher R19 (définition de V13), R9–R11 (renvois et nommage dans la spec de la phase 3).
-4. Suivre `RISQUES.md` : y revenir quand la tâche concernée arrive.
+1. Vianney : relire les changements du 11/12 (réponses A à G), valider D29 à D31 (texte
+   proposé à la fin de `DECISIONS_A_PRENDRE.md`) et les choix de R37 ; décider des commits.
+2. R39 : la capacité de l'entrée n'est pas égale au débit de sortie d'un bouchon à p = 0
+   (0,50 contre 0,84) ni à p = 0,3 (0,41 contre 0,47). À trancher avant D5 (critère C-f).
+3. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures
+   sur l'anneau (`donnees/anneau/`).
+4. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
+5. R38 : reporter les ajouts de sortie (en-tête, colonne `passages`) dans la spec de la tâche 2.
 
 ## Discussions ouvertes
 
 - D5 : critères de validation (`docs/validation.md`).
 - Points à trancher 3 à 5 du journal ; points restants de la revue du 11/12.
 - Plan du rapport (`rapport/chapitres/`) : à valider.
+- `matplotlib` ne se charge pas (conflit avec NumPy 2) : aucune figure possible tant que
+  l'environnement Python n'est pas réparé (environnement virtuel avec `outils/requirements.txt`).
 - `references.bib` : l'entrée `barlovic1998` porte l'eprint cond-mat/9810306 (celui de
   `evans1999`) alors que `sources.md` donne cond-mat/9804170. À vérifier.
 

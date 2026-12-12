@@ -24,4 +24,11 @@ La clé est celle de `rapport/references.bib`.
 | `vasconcelos2012` | Vasconcelos et al., Estimating the parameters of Cowan's M3 headway distribution for roundabout capacity analyses, Baltic J. Road Bridge Eng. 7(4), 261–268 (2012) | loi M3, cas M1 | vérifiée (existence) |
 | `coffman1971` | Coffman, Elphick, Shoshani, System deadlocks, ACM Computing Surveys 3(2), 67–78 (1971) | conditions de l'interblocage | vérifiée (existence) |
 | `downey2016` | Downey, The Little Book of Semaphores, Green Tea Press, v2.2.1 (2016) | barrière, producteur/consommateur | vérifiée (existence) |
+| `steele2014` | Steele, Lea, Flood, Fast splittable pseudorandom number generators, OOPSLA 2014 (SPLASH '14), ACM, p. 453–472, DOI 10.1145/2660193.2660195 ; même article dans ACM SIGPLAN Notices 49(10), p. 453–472, DOI 10.1145/2714064.2660195 | générateur SplitMix (D27) | vérifiée (existence) : notices Crossref des deux DOI lues le 11/12, liées par « is-identical-to » ; article non lu (page ACM refusée), donc la constante 0x9e3779b97f4a7c15 n'est pas vérifiée dans l'article |
+| `vigna2015splitmix` | Vigna, splitmix64.c, code de référence, 2015, domaine public, https://prng.di.unimi.it/splitmix64.c | constantes et décalages du finaliseur (D27) | lue le 11/12 : `next()` ajoute 0x9e3779b97f4a7c15, puis décalages 30, 27, 31 et multiplicateurs 0xbf58476d1ce4e5b9, 0x94d049bb133111eb, identiques à `melange` dans `alea.c` ; l'en-tête cite le DOI 10.1145/2714064.2660195 |
+| `stafford2011` | Stafford, Better bit mixing — improving on MurmurHash3's 64-bit finalizer, billet de blog, 28/09/2011, http://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html | origine des deux multiplicateurs du finaliseur (D27) | lue le 11/12 : ligne Mix13 de la table « Mixer parameters » : 30, 0xbf58476d1ce4e5b9, 27, 0x94d049bb133111eb, 31 |
 | `appert-santen` | acproc3.pdf (Appert, Santen), fourni par Vianney | référence VDR | À COMPLÉTER : titre exact, année |
+
+Constantes C1 = 0xD1B54A32D192ED03 et C2 = 0x8CB92BA72F3D8DD7 de D27 : choisies par Vianney,
+sans source. Seule propriété requise : être impaires, donc inversibles modulo 2⁶⁴ (vérifié
+le 11/12). Le rapport le dit tel quel.

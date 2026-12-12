@@ -16,6 +16,9 @@ un choix qu'avec une décision dans `journal.md`.
 | Giratoire saturé | cycle d'attente entre véhicules | interblocage | — | |
 | Priorité à l'anneau | ordre imposé d'acquisition des ressources | prévention de l'interblocage | — | |
 | Passage piéton | ressource disputée par deux types de processus | exclusion entre classes, famine | sémaphores | |
+| Panne d'un véhicule | fin anormale d'un processus fils (signal, code ≠ 0, fin alors qu'il est actif) | détection de panne sans délai arbitraire ; éviter le réveil perdu d'un `SIGCHLD` | `sem_timedwait` par tranches de 100 ms, puis `waitpid(WNOHANG)` ; arrêt par `SIGKILL` et `waitpid` | décision B (11/12) ; `tests/mort_vehicule.sh` |
+| Mort de « simulation » | processus orphelins bloqués sur `go[s]` | orphelins | `prctl(PR_SET_PDEATHSIG, SIGKILL)` puis contrôle de `getppid()` (Linux) | R18 ; `tests/mort_parent.sh` |
+| Anneau (mesure) | ensemble fixe de processus, aucun `fork` après le départ | barrière seule, sans création ni terminaison | mêmes sémaphores ; le parent compte les passages (position qui décroît) | D29 (proposée) |
 | Pause, arrêt | Ctrl-C : le parent lève un indicateur, finit le pas, termine les véhicules | signaux | `sigaction` (parent), `SIG_IGN` (fils), `sem_wait` relancé sur `EINTR` | spec phase 3 ; V14 |
 | Affichage | flux de données vers un processus d'affichage | tube | `pipe`, FIFO | |
 
