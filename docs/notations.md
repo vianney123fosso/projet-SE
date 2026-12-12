@@ -40,6 +40,12 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 | `T0` | `warmup` (`-w`) | pas de mise en régime, non écrits dans les fichiers | paramètre | pas | s (× Δt) | D29 (proposée) |
 | — | `passages` | véhicules ayant franchi la limite `x = L` (sortie, ou retour en 0 sur l'anneau) | observable | véhicule | — | D29 (proposée) |
 | `x_m`, `K` | — | point de mesure et nombre de passages pour le débit de sortie d'un bouchon (`outils/mesures_anneau.py`, provisoires) | paramètre de mesure | cellule, véhicule | — | D5 (ouverte) |
+| `K_obs` | `OBS_SLOTS` | emplacements du tampon de la ressource observable (provisoire : 64) | paramètre | observation | — | D34 |
+| `M_obs` | — | observations gardées par `visu` pour revenir en arrière en direct (provisoire : 1 000) | paramètre | observation | — | tâche 5 |
+| — | `Observation` | état visible à `t` : compteurs, véhicules (id, cellule, vitesse), processus vivants | observable | — | — | D35 |
+| — | `ObsTopology` | cellules, coordonnées de dessin, types, successeurs | paramètre | — | — | D35 |
+| — | `written` | observations publiées dans le tampon | observable | observation | — | D34 |
+| — | `end_cause` | cause de fin : normale, interruption, panne | observable | — | — | D35 |
 | `ρ` | — | densité | observable | véh./cellule | véh./km | |
 | `J` | — | débit | observable | véh./pas | véh./h | |
 | `n` | — | nombre de voies (sens à préciser, voir consignes) | paramètre | — | — | consigne |

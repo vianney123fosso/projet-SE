@@ -6,7 +6,8 @@ trafic sur un giratoire, un processus par véhicule créé par `fork` depuis un 
 
 Le livrable principal est le rapport (`rapport/`). Le code (`phase*/`) sert à voir le
 modèle fonctionner à chaque étape, à produire les figures et, plus tard, à montrer la
-solution SE. Le rapport passe en premier.
+solution SE. L'interface graphique fait partie du projet (tâche 5).
+Le rapport passe en premier.
 
 @ETAT.md
 @docs/consignes.md
@@ -17,7 +18,8 @@ solution SE. Le rapport passe en premier.
 - `SPEC.md` : ce que le code doit faire, uniquement à partir des décisions validées.
 - `docs/` : méthode, hypothèses, notations, validation, correspondance trafic ↔ SE, sources.
 - `phase1_Route_et_Vehicules/` : code de la phase 1 (route droite, une voie).
-- `rapport/` : rapport LaTeX. `outils/` : scripts de figures. `donnees/` : sorties.
+- `phase1_Route_et_Vehicules/visu/` : programme d'affichage (tâche 5), seul code qui dépend d'une bibliothèque graphique. `phase1_Route_et_Vehicules/tools/` : outils C (`obs_dump`).
+- `rapport/` : rapport LaTeX. `outils/` : scripts Python d'analyse des données pour le rapport. `donnees/` : sorties.
 
 ## Rôles
 
@@ -59,6 +61,7 @@ Une tâche à la fois, celle qui est demandée. Pas de fonctionnalité en avance
 processus tant que la règle séquentielle n'est pas validée, pas de giratoire tant que
 la route n'est pas validée, pas de deuxième voie avant la fin des éléments de base (D17).
 Signaler tout écart au lieu de le coder.
+Langages (D39) : tout le projet est en C ; C++ seulement si une décision le prévoit. Python uniquement pour l'analyse des données du rapport (`outils/`), jamais pour le simulateur ni pour l'interface.
 
 ## Git
 

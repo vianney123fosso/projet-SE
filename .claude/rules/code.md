@@ -29,6 +29,9 @@ paths:
 - Séparer l'état, la règle de mise à jour et l'affichage. Le modèle ne dépend jamais
   de l'affichage.
 - Pas de bibliothèque externe sans accord.
+- Aucun en-tête de bibliothèque graphique hors de `visu/`. `sim`, `sim_proc`, `obs_dump`, `make`, `make test` et `make check` ne dépendent d'aucune bibliothèque graphique (D33).
+- Le processus « simulation » reste à un seul thread et ne charge aucune bibliothèque graphique : il fait `fork` à chaque entrée, et après un `fork` dans un programme à plusieurs threads le fils ne peut appeler que des fonctions sûres vis-à-vis des signaux jusqu'à `execve` (`man 2 fork`, DESCRIPTION). L'affichage est lancé par `fork` + `exec` (D33).
+- Toute donnée affichée passe par l'observation (`observ.h`) ; `visu` ne lit jamais l'état interne de la simulation (D34, D35). Toute structure écrite dans un fichier ou dans le segment est mise à zéro avant d'être remplie. Tout changement de format augmente sa version et met à jour `docs/format_observation.md`.
 
 ## Modèle
 
@@ -36,7 +39,7 @@ paths:
   véhicules, calculer tous les écarts depuis l'état à `t` avant tout déplacement.
 - Générateur aléatoire à graine explicite, pour rejouer une simulation à l'identique.
 - Sorties destinées aux figures : fichiers texte (CSV) dans `donnees/`, paramètres et
-  graine en en-tête. Le code C ne trace pas de figures ; `outils/` s'en charge.
+  graine en en-tête. Les figures du rapport sont tracées par `outils/` (Python, analyse seulement, D39). L'affichage en direct et la relecture sont en C, dans `visu/` (tâche 5).
 
 ## Explication
 

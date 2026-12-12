@@ -46,27 +46,30 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 ## Fait
 
 - Tâche 1 (code et validation).
-- Décisions D1 à D32 (statuts dans `journal.md`).
+- Décisions D1 à D40 (statuts dans `journal.md`).
 - Spec de la tâche 2 ; `SPEC.md` §5, §6, §10 réécrits ; notations, sources (ajout
   `cheybani2000b`), hypothèses H-01 à H-03 (proposées).
 - Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
-- `RISQUES.md` : registre des risques et points ouverts (R1–R40).
+- `RISQUES.md` : registre des risques et points ouverts (R1–R44).
 - `BUGS.md` : défauts à corriger (B1–B14).
 
 ## En cours
 
 Tâche 5, interface graphique (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
-dans `CONSIGNES_TACHE5_2026-12-12.md`). Bilan par étape :
+dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
 
 - **Étape 0** : T1 à T5 de la revue commitées (sept commits, `ffa0cc5` à `08f5437`).
 - **Étape 1** : `makefile` en trois modes (`MODE=normal|verifs|debug`, un dossier d'objets et
   d'exécutables par mode), cible `make check`, V13 dans `compare_phases.sh`, Ctrl-C de `sim`
   (D37, `src/interrupt.c`, `tests/interruption_sim.sh`). Les trois commandes de régression
   passent. B2, B12, B13 corrigés ; B14 ajouté.
+- **Étape 2** : D33 à D40 dans `journal.md` ; textes reportés dans `SPEC.md`, `CLAUDE.md`,
+  `code.md`, `docs/`, `RISQUES.md` (R41 à R44), `.gitignore` ; spec déplacée dans la phase 1,
+  brief et analyse dans `docs/` ; B1 passe en P2. Aucun code.
 
 ## Prochaine action
 
-1. Étape 2 de la tâche 5 (documentation).
+1. Étape 3 de la tâche 5 (G1 : observation et enregistrement).
 2. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
 3. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.

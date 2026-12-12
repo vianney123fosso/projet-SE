@@ -3,6 +3,12 @@
 phase1_Route_et_Vehicules/build/
 phase1_Route_et_Vehicules/sim
 phase1_Route_et_Vehicules/sim_proc
+phase1_Route_et_Vehicules/obs_dump
+phase1_Route_et_Vehicules/visu/visu
+
+# Observations enregistrées (-r) et essais de bibliothèque (G0)
+*.obs
+essais/
 
 # Rapport
 rapport/build/

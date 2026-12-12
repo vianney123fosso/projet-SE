@@ -95,6 +95,8 @@ Non traité : la forme de l'écart pour `l > 1` (`x_m − l_m − x` si `x` est 
 - Affichage d'une ligne par pas de temps, une cellule par caractère.
 - Tâche 2 : une ligne par pas avec la vitesse de chaque véhicule (un chiffre) et les compteurs ; fichiers `trace.csv` et `compteurs.csv`.
 - Résultats mesurables (débit, vitesse moyenne) : à définir avec les critères de validation (D5).
+- Tâche 5 : `-r fichier` enregistre une observation par pas, terminée par un marqueur de fin (format : `docs/format_observation.md`) ; `-g programme` lance un consommateur de la ressource observable (D33 à D38). Sans ces options, la sortie est inchangée.
+- Ctrl-C : `sim` et `sim_proc` terminent le pas en cours, ferment les fichiers et rendent le code 0 (D37).
 
 ## 10. Tâches
 | N° | Tâche | État |
@@ -103,5 +105,6 @@ Non traité : la forme de l'écart pour `l > 1` (`x_m − l_m − x` si `x` est 
 | 2 | Plusieurs véhicules, décélération, aléa, entrée et sortie (`Tache_02_plusieurs_vehicules.md`, sous-tâches 2.1 à 2.6) | validée le 11/12 |
 | 3 | Un processus par véhicule (`Tache_03_processus.md`) | terminée le 11/12 |
 | 4 | Critères de validation et mesures (D5) | à faire |
+| 5 | Interface graphique (`Tache_05_interface.md`, sous-tâches G0 à G4) | G0 : Vianney ; G1, G2 : en cours ; G3, G4 : après D41 |
 
 Le facteur aléatoire (D4 étape 3) est traité à la sous-tâche 2.4, l'entrée et la sortie aux sous-tâches 2.3 et 2.5.
