@@ -32,5 +32,7 @@ int proc_place(Shared *shared, int x, int v);
 int proc_step(Shared *shared);
 /* Fin : termine et attend tous les véhicules, contrôle V12, libère tout. Renvoie 0 ou −1. */
 int proc_destroy(Shared *shared);
+/* Fin après une erreur (panne d'un véhicule) : tue et récupère les véhicules, libère tout. */
+void proc_abort(Shared *shared);
 
 #endif /* PROC_H */

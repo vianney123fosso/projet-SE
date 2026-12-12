@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 /* sem_wait relancé s'il est interrompu par un signal : sous Linux, sem_wait n'est jamais
@@ -154,6 +155,80 @@ int proc_place(Shared *shared, int x, int v) {
     return slot;
 }
 
+/* Décision B (11/12) : contrôle des véhicules attendus, appelé quand une tranche d'attente
+   expire. Une panne se constate par le statut du fils (waitpid), jamais par une durée : un
+   fils terminé par un signal, avec un code non nul, ou alors qu'il est encore actif. Un fils
+   sorti normalement (code 0, emplacement inactif) est récupéré ici et ne l'est plus à
+   l'étape des sorties. Renvoie 0, ou −1 si un véhicule est en panne. */
+static int check_vehicles(Shared *shared) {
+    for (int s = 0; s < shared->params.road_length; s++) {
+        pid_t pid = shared->pid[s];
+        if (pid <= 0) {
+            continue;
+        }
+        int status;
+        pid_t r = waitpid(pid, &status, WNOHANG);
+        while (r < 0 && errno == EINTR) {
+            r = waitpid(pid, &status, WNOHANG);
+        }
+        if (r < 0) {
+            perror("waitpid");
+            return -1;
+        }
+        if (r == 0) {
+            continue;   /* toujours vivant */
+        }
+        shared->alive--;
+        shared->pid[s] = 0;
+        const Vehicle *car = &shared->vehicles[s];
+        bool normal = WIFEXITED(status) && WEXITSTATUS(status) == 0 && !car->active;
+        if (!normal) {
+            if (WIFSIGNALED(status)) {
+                fprintf(stderr, "panne : véhicule id %ld (processus %d) tué par le signal %d\n",
+                        car->id, (int)pid, WTERMSIG(status));
+            } else {
+                fprintf(stderr, "panne : véhicule id %ld (processus %d) terminé avec le code %d%s\n",
+                        car->id, (int)pid, WIFEXITED(status) ? WEXITSTATUS(status) : -1,
+                        car->active ? " alors qu'il était actif" : "");
+            }
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* Attend un « fini » par tranches de 100 ms. Une tranche expirée n'est pas une panne : elle
+   déclenche seulement le contrôle des véhicules. Sur EINTR (Ctrl-C), l'attente reprend : les
+   véhicules vivants finissent la phase en cours, et l'indicateur de Ctrl-C est testé entre deux
+   pas. Quitter au milieu d'une phase laisserait des véhicules entre leurs deux go[s], et la fin
+   normale (finish, puis go[s]) ne les terminerait pas. Un véhicule mort, seul cas où l'attente
+   ne finirait pas, est détecté par check_vehicles. */
+static int wait_done(Shared *shared) {
+    for (;;) {
+        struct timespec deadline;
+        if (clock_gettime(CLOCK_REALTIME, &deadline) != 0) {
+            perror("clock_gettime");
+            return -1;
+        }
+        deadline.tv_nsec += 100L * 1000L * 1000L;
+        if (deadline.tv_nsec >= 1000L * 1000L * 1000L) {
+            deadline.tv_sec += 1;
+            deadline.tv_nsec -= 1000L * 1000L * 1000L;
+        }
+        if (sem_timedwait(&shared->done, &deadline) == 0) {
+            return 0;
+        }
+        if (errno == ETIMEDOUT) {
+            if (check_vehicles(shared) != 0) {
+                return -1;
+            }
+        } else if (errno != EINTR) {
+            perror("sem_timedwait");
+            return -1;
+        }
+    }
+}
+
 /* Une phase (calcul ou déplacement) : réveiller chaque véhicule actif au début du pas, puis
    attendre autant de « fini » (barrière pilotée par le parent, D25). */
 static int run_phase(Shared *shared, const bool *was_active, int count) {
@@ -163,7 +238,7 @@ static int run_phase(Shared *shared, const bool *was_active, int count) {
         }
     }
     for (int k = 0; k < count; k++) {
-        if (wait_sem(&shared->done) != 0) {
+        if (wait_done(shared) != 0) {
             return -1;
         }
     }
@@ -195,7 +270,8 @@ int proc_step(Shared *shared) {
     /* Sorties : le véhicule s'est marqué inactif puis a fini par _exit(0). */
     for (int s = 0; s < n; s++) {
         if (was_active[s] && !state->vehicles[s].active) {
-            if (reap(shared, s) != 0) {
+            /* pid nul : déjà récupéré par check_vehicles pendant l'attente. */
+            if (shared->pid[s] > 0 && reap(shared, s) != 0) {
                 return -1;
             }
             state->exits++;
@@ -216,6 +292,37 @@ int proc_step(Shared *shared) {
     }
     assert(shared->alive == state_active_count(state));
     return 0;
+}
+
+static void release(Shared *shared) {
+    for (int s = 0; s < shared->params.road_length; s++) {
+        sem_destroy(&shared->go[s]);
+    }
+    sem_destroy(&shared->done);
+    if (munmap(shared, sizeof *shared) != 0) {
+        perror("munmap");
+    }
+}
+
+void proc_abort(Shared *shared) {
+    assert(shared != NULL);
+
+    /* Après une panne, les véhicules peuvent être n'importe où dans le protocole du pas : on
+       ne peut pas les terminer par finish. On les tue, puis on les récupère. */
+    for (int s = 0; s < shared->params.road_length; s++) {
+        if (shared->pid[s] > 0) {
+            kill(shared->pid[s], SIGKILL);
+        }
+    }
+    for (int s = 0; s < shared->params.road_length; s++) {
+        if (shared->pid[s] > 0) {
+            while (waitpid(shared->pid[s], NULL, 0) < 0 && errno == EINTR) {
+            }
+            shared->pid[s] = 0;
+            shared->alive--;
+        }
+    }
+    release(shared);
 }
 
 int proc_destroy(Shared *shared) {
@@ -243,13 +350,6 @@ int proc_destroy(Shared *shared) {
         status = -1;
     }
 
-    for (int s = 0; s < n; s++) {
-        sem_destroy(&shared->go[s]);
-    }
-    sem_destroy(&shared->done);
-    if (munmap(shared, sizeof *shared) != 0) {
-        perror("munmap");
-        status = -1;
-    }
+    release(shared);
     return status;
 }

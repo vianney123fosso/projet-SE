@@ -59,7 +59,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "interruption (SIGINT) à t = %ld : arrêt propre\n", shared->state.t);
     }
     printf("echecs_fork=%ld\n", shared->fork_failures);
-    if (proc_destroy(shared) != 0) {
+    if (status != 0) {
+        proc_abort(shared);
+    } else if (proc_destroy(shared) != 0) {
         status = 1;
     }
     if (output_close(&out) != 0) {
