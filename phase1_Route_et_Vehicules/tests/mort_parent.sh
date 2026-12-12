@@ -8,6 +8,12 @@ tmp=$(mktemp -d)
 pid=
 trap '[ -n "$pid" ] && kill -KILL -- "-$pid" 2>/dev/null; rm -rf "$tmp"' EXIT
 
+# Processus non zombies du groupe $1. Un zombie est déjà terminé : il attend seulement que le
+# processus qui l'a adopté le récupère par wait, ce qui peut tarder.
+vivants_du_groupe() {
+    ps -o stat= -g "$1" | grep -vc '^Z'
+}
+
 setsid ./sim_proc -L 200 -a 0.8 -p 0.3 -T 10000000 -o "$tmp" > /dev/null 2>&1 &
 pid=$!
 sleep 2
@@ -15,7 +21,7 @@ fils=$(pgrep -P "$pid" | wc -l)
 kill -KILL "$pid"           # le parent seul, pas le groupe
 wait "$pid" 2>/dev/null
 sleep 1
-restants=$(pgrep -g "$pid" | wc -l)
+restants=$(vivants_du_groupe "$pid")
 echo "véhicules vivants avant kill -9 du parent : $fils ; processus restants après : $restants"
 if [ "$fils" -gt 0 ] && [ "$restants" -eq 0 ]; then
     pid=

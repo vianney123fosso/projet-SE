@@ -9,6 +9,12 @@ tmp=$(mktemp -d)
 pid=
 trap '[ -n "$pid" ] && kill -KILL -- "-$pid" 2>/dev/null; rm -rf "$tmp"' EXIT
 
+# Processus non zombies du groupe $1. Un zombie est déjà terminé : il attend seulement que le
+# processus qui l'a adopté le récupère par wait, ce qui peut tarder.
+vivants_du_groupe() {
+    ps -o stat= -g "$1" | grep -vc '^Z'
+}
+
 setsid ./sim_proc -L 200 -a 0.8 -p 0.3 -T 10000000 -o "$tmp" > /dev/null 2> "$tmp/erreurs.txt" &
 pid=$!
 sleep 1
@@ -37,7 +43,7 @@ if kill -0 "$pid" 2>/dev/null; then
 fi
 wait "$pid"
 code=$?
-restants=$(pgrep -g "$pid" | wc -l)
+restants=$(vivants_du_groupe "$pid")
 pid=
 echo "code de retour : $code ; message : $(head -n 1 "$tmp/erreurs.txt") ; processus restants : $restants"
 if [ "$code" -eq 1 ] && grep -q "^panne" "$tmp/erreurs.txt" && [ "$restants" -eq 0 ]; then
