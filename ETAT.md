@@ -46,7 +46,7 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 ## Fait
 
 - Tâche 1 (code et validation).
-- Décisions D1 à D40 (statuts dans `journal.md`).
+- Décisions D1 à D41 (statuts dans `journal.md`).
 - Spec de la tâche 2 ; `SPEC.md` §5, §6, §10 réécrits ; notations, sources (ajout
   `cheybani2000b`), hypothèses H-01 à H-03 (proposées).
 - Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
@@ -55,7 +55,7 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 
 ## En cours
 
-G1 et G2 terminées le 12/12, validation de Vianney attendue.
+G0 à G3 terminées le 12/12. Contrôle visuel de G3 par Vianney attendu.
 
 Tâche 5, interface graphique (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
 dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
@@ -85,12 +85,20 @@ dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape
     Ctrl-C part du gestionnaire de signal ; `obs_dump` refuse aussi un véhicule hors de la
     topologie, un drapeau inconnu et un marqueur mal formé ; un consommateur compilé avec un autre
     `OBS_SLOTS` est refusé.
+- **G0** : essai dans `essais/` (ignoré par git), D41 : raylib 6.2 et police DejaVu Sans dans le
+  dépôt, liées statiquement.
+- **Étape 6 (G3)** : `make visu`, `visu fichier.obs` : lecture, pas à pas, vitesses, capture F12.
+  `source.c`, `timeline.c` et `layout.c` testés sans fenêtre (`tests/test_visu.c`) ; seuls
+  `main.c` et `draw.c` incluent raylib. Fenêtre essayée dans les trois modes, avec des touches
+  simulées ; positions comparées à `obs_dump` sur la route (t = 130) et l'anneau (t = 3). Deux
+  réglages dus à raylib : sa capture automatique par F12 est coupée à la compilation ; en debug,
+  la fuite de 408 octets de GLFW et X11 est exclue du rapport (une fenêtre raylib vide la donne).
 
 ## Prochaine action
 
-1. **G0 (Vianney)** : essai de la bibliothèque dans `essais/`, puis **D41**. Sur cette machine,
-   `libraylib-dev` n'existe pas dans les paquets : compiler raylib depuis ses sources.
-2. Étapes 6 et 7 (G3, G4 : la fenêtre), après D41.
+1. **Contrôle visuel de G3 (Vianney)** : relire V5 et une simulation de 500 pas (`README.md`,
+   « Affichage »).
+2. Étape 7 (G4 : `visu` en direct, relié à la simulation par `-g`).
 3. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
 4. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.

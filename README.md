@@ -46,11 +46,46 @@ make -C phase1_Route_et_Vehicules          # compile ./sim
 make -C phase1_Route_et_Vehicules run      # compile et lance
 make -C phase1_Route_et_Vehicules check    # régression complète ; MODE=verifs ou MODE=debug
 make -C phase1_Route_et_Vehicules debug    # ASan/UBSan, exécutables dans build/debug/
+make -C phase1_Route_et_Vehicules visu     # fenêtre d'affichage (visu/visu)
 make -C rapport                            # rapport/build/main.pdf
 ```
 
 Prérequis : `gcc`, `make` ; LaTeX avec `latexmk`, `babel-french`, `siunitx`,
 `todonotes`, `cleveref`, `algorithmicx` ; Python 3 avec numpy et matplotlib.
+
+## Affichage
+
+`visu` relit dans une fenêtre une simulation enregistrée avec `-r`. La simulation, les tests
+et `make check` n'en dépendent pas (D33).
+
+Installation, pour l'affichage seulement : raylib 6.2 et la police sont dans le dépôt
+(`visu/raylib/`, `visu/police/`, D41) ; il faut en plus les en-têtes de X11 et d'OpenGL :
+
+```
+sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
+```
+
+Depuis `phase1_Route_et_Vehicules/` :
+
+```
+make && make visu
+./sim_proc -L 60 -a 0.6 -p 0.3 -T 500 -r ../donnees/route.obs
+./visu/visu ../donnees/route.obs
+```
+
+La fenêtre s'ouvre en pause, à t = 0.
+
+| Touche | Effet |
+|--------|-------|
+| Espace | lecture ou pause ; à la fin, reprend au début |
+| → et ← | un pas en avant, en arrière |
+| + et − | vitesse de lecture : 1, 2, 5, 10, 20, 60 pas/s |
+| Début, Fin | première, dernière observation |
+| F12 | capture dans `donnees/captures/` |
+| Échap | quitter |
+
+Codes de retour : 0 à la fermeture de la fenêtre ; 1 si le fichier est invalide ou si la
+fenêtre ne peut pas s'ouvrir ; 2 si le fichier est coupé avant toute donnée.
 
 ## Avec Claude Code
 

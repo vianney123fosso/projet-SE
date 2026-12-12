@@ -38,7 +38,7 @@ LIB_OBJS := $(addprefix $(BUILD)/,sim.o render.o alea.o output.o proc.o interrup
               observ.o topo.o feed.o obsbus.o)
 PROGS    := $(addprefix $(BUILD)/,sim sim_proc obs_dump)
 TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 test_v9 test_v10 \
-              test_proc test_anneau test_observ)
+              test_proc test_anneau test_observ test_visu)
 
 # Scripts de make check, dans l'ordre. echecs_fork.sh reste manuel (R28).
 CHECK_SCRIPTS := ./compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
@@ -48,7 +48,14 @@ CHECK_SCRIPTS := ./compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh
 # À la racine de la phase : liens vers build/normal, pour l'usage habituel (./sim).
 LINKS := sim sim_proc obs_dump
 
-.PHONY: all progs k1 run clean debug verifs test check
+# Affichage (D33, D41). Seuls main.c et draw.c incluent raylib ; les autres modules sont testés
+# par make test, sans elle.
+VISU        := visu
+VISU_HDRS   := $(wildcard $(VISU)/*.h)
+VISU_LOGIC  := $(addprefix $(BUILD)/visu/,source.o timeline.o layout.o)
+VISU_WINDOW := $(addprefix $(BUILD)/visu/,main.o draw.o)
+
+.PHONY: all progs k1 visu run clean debug verifs test check
 
 # sim : version séquentielle (tâche 2, référence). sim_proc : un processus par véhicule (tâche 3).
 all: $(PROGS)
@@ -83,6 +90,44 @@ $(BUILD)/%.o: $(SRC_DIR)/%.c $(HDRS) | $(BUILD)
 $(BUILD)/test_%: $(TEST_DIR)/test_%.c $(TEST_DIR)/check.h $(LIB_OBJS) $(HDRS) | $(BUILD)
 	$(COMPILE) $< $(LIB_OBJS) $(MODE_LDFLAGS) $(LDFLAGS) $(LDLIBS) -o $@
 
+$(BUILD)/test_visu: $(TEST_DIR)/test_visu.c $(TEST_DIR)/check.h $(LIB_OBJS) $(VISU_LOGIC) $(HDRS) $(VISU_HDRS)
+	$(COMPILE) -I$(VISU) $< $(VISU_LOGIC) $(LIB_OBJS) $(MODE_LDFLAGS) $(LDFLAGS) $(LDLIBS) -o $@
+
+$(BUILD)/visu/%.o: $(VISU)/%.c $(HDRS) $(VISU_HDRS) | $(BUILD)
+	mkdir -p $(BUILD)/visu
+	$(COMPILE) $(WINDOW_FLAGS) -c $< -o $@
+
+# raylib, compilée une fois pour les trois modes, options de son propre makefile (X11). Les
+# modules audio et 3D ne servent pas. SUPPORT_SCREEN_CAPTURE=0 : sinon raylib écrit aussi, à
+# chaque F12, un screenshot000.png dans le dossier courant.
+RAYLIB      := $(VISU)/raylib/src
+RAYLIB_OBJS := $(addprefix build/raylib/,rcore.o rshapes.o rtextures.o rtext.o rglfw.o)
+RAYLIB_FLAGS := -std=c99 -O1 -fno-strict-aliasing -D_DEFAULT_SOURCE -DPLATFORM_DESKTOP_GLFW \
+                -DGRAPHICS_API_OPENGL_33 -D_GLFW_X11 -DSUPPORT_SCREEN_CAPTURE=0 \
+                -I$(RAYLIB)/external/glfw/include
+WINDOW_LIBS := -lGL -lX11 -ldl -lrt
+
+build/raylib/%.o: $(RAYLIB)/%.c
+	mkdir -p build/raylib
+	$(CC) $(RAYLIB_FLAGS) -c $< -o $@
+
+# Police liée dans l'exécutable ; le nom des symboles vient du nom du fichier.
+build/raylib/police.o: $(VISU)/police/DejaVuSans.ttf
+	mkdir -p build/raylib
+	cd $(VISU)/police && ld -r -b binary -z noexecstack -o $(CURDIR)/$@ DejaVuSans.ttf
+
+# -isystem : les en-têtes de raylib ne sont pas soumis à nos avertissements.
+$(VISU_WINDOW): WINDOW_FLAGS := -isystem $(RAYLIB)
+
+$(BUILD)/visu/visu: $(VISU_WINDOW) $(VISU_LOGIC) $(BUILD)/observ.o $(RAYLIB_OBJS) build/raylib/police.o
+	$(LINK) $^ $(WINDOW_LIBS) $(LDLIBS) -o $@
+
+# Hors de all, test et check (D33). Mode normal : lien visu/visu.
+visu: $(BUILD)/visu/visu
+ifeq ($(MODE),normal)
+	ln -sfn ../$< $(VISU)/visu
+endif
+
 $(BUILD):
 	mkdir -p $@
 
@@ -109,4 +154,4 @@ debug verifs:
 	$(MAKE) MODE=$@ all
 
 clean:
-	rm -rf build $(LINKS)
+	rm -rf build $(LINKS) $(VISU)/visu
