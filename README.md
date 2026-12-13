@@ -31,6 +31,7 @@ un problème de systèmes d'exploitation et propose une solution.
 │   ├── validation.md         critères de validation (D5)
 │   ├── format_observation.md format des observations (-r, D35)
 │   ├── sources.md            références et statut de vérification
+│   ├── archives/             fichiers de travail terminés (consignes, revues, réponses)
 │   └── lectures/             notes de lecture
 ├── phase1_Route_et_Vehicules/  code de la phase 1 (C11)
 ├── rapport/                  rapport LaTeX

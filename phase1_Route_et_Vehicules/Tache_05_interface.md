@@ -4,7 +4,7 @@ Version 2 du 12/12. Emplacement : `phase1_Route_et_Vehicules/Tache_05_interface.
 
 - **Validation.** Version 2 validée par Vianney le 12/12 : D33 à D38 en vigueur ; P1, option (a) ; P2, option (a).
 - **Statut.** L'architecture a été validée par Vianney le 12/12. La version 2 corrige les points relevés par l'agent avant de coder (fin du flux, arrêt avec tampon plein, Ctrl-C de `sim`, remplissage des structures, ordre de fin, builds). Les textes de D33 à D38 ont changé : ils sont à revalider (§2). Deux points restent à décider par Vianney (§9) ; le texte applique l'option recommandée, marquée comme telle.
-- **Prérequis.** Tâches 1 à 3 validées ; T1 à T5 de `REVUE_CODE_2026-12-12.md` faites et commitées.
+- **Prérequis.** Tâches 1 à 3 validées ; T1 à T5 de `docs/archives/REVUE_CODE_2026-12-12.md` faites et commitées.
 
 ## 1. Principe et options comparées
 
@@ -238,7 +238,7 @@ Pour `sim` et `sim_proc` :
 
 ## 7. Sous-tâches
 
-Le détail des étapes et les tests sont dans `CONSIGNES_TACHE5_2026-12-12.md` (version 2).
+Le détail des étapes et les tests sont dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` (version 2).
 
 | Sous-tâche | Contenu | Bibliothèque graphique |
 |---|---|---|

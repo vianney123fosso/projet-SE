@@ -32,13 +32,13 @@ Phase 3 (un processus par véhicule) : code terminé et commité le 11/12. `sim_
 build normal, `-DVERIFS` et ASan/UBSan. D23 à D26 et D28 consignés.
 Spec de la tâche 3 (processus) validée, renommée `Tache_03_processus.md` (tâche 4 = critères
 de validation, `SPEC.md` §10).
-Réponses de Vianney A à G (`DECISIONS_A_PRENDRE.md`, `reponses.md`) réalisées le 11/12 : panne d'un véhicule détectée (B, `tests/mort_vehicule.sh`) ; configurations de
+Réponses de Vianney A à G (`docs/archives/DECISIONS_A_PRENDRE.md`, `docs/archives/reponses.md`) réalisées le 11/12 : panne d'un véhicule détectée (B, `tests/mort_vehicule.sh`) ; configurations de
 départ `-c vide|pleine|aleatoire|bouchon`, `-N` (C) ; V13 « route pleine » identique entre
 `sim` et `sim_proc` ; mode anneau `-A`, mise en régime `-w`, colonne `passages` (E b) ;
 `tests/test_anneau.c` ; `outils/mesures_anneau.py` (provisoire) ; sources du tirage vérifiées
 (G). Régression complète OK en build normal, `-DVERIFS`, ASan/UBSan + `-DVERIFS`. Route
 ouverte inchangée par rapport à `1acfaa1`.
-Revue du code le 12/12 (`REVUE_CODE_2026-12-12.md`) : aucun défaut trouvé dans le code C du
+Revue du code le 12/12 (`docs/archives/REVUE_CODE_2026-12-12.md`) : aucun défaut trouvé dans le code C du
 modèle ni du protocole. T1 à T5 réalisées : D29 à D32 dans `journal.md` ; débit de sortie d'un
 bouchon par moindres carrés (R40) ; comptage des processus corrigé dans trois tests ; `BUGS.md`
 créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
@@ -51,7 +51,7 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
   `cheybani2000b`), hypothèses H-01 à H-03 (proposées).
 - Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
 - `RISQUES.md` : registre des risques et points ouverts (R1–R44).
-- `BUGS.md` : défauts à corriger (B1–B15).
+- `BUGS.md` : défauts à corriger (B1–B21).
 
 ## En cours
 
@@ -59,7 +59,7 @@ Aucune tâche de code en cours.
 
 Tâche 5, interface graphique : terminée le 12/12, contrôle visuel fait et G3, G4 validées par
 Vianney le 13/12 (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
-dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
+dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
 
 - **Étape 0** : T1 à T5 de la revue commitées (sept commits, `ffa0cc5` à `08f5437`).
 - **Étape 1** : `makefile` en trois modes (`MODE=normal|verifs|debug`, un dossier d'objets et
@@ -101,6 +101,11 @@ dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape
   aucun processus restant. Six défauts introduits dans des copies, tous détectés.
   Points non fixés par la spec : en direct, la fenêtre s'ouvre en lecture ; la fin de la
   simulation apparaît dans le panneau dès qu'elle a lieu, même s'il reste des observations à voir.
+- **Revue du 13/12** (sur `3a7526e`) : interface conforme. Six points corrigés, un commit et une
+  régression complète par point (B16 à B21) : fichiers de sortie non transmis au consommateur,
+  raylib recompilée quand ses options changent, fin de l'affichage par `waitid`, captures de la
+  relecture à côté du `.obs`, message de capture effacé quand t change, fichiers de travail de la
+  racine dans `docs/archives/`.
 
 ## Prochaine action
 

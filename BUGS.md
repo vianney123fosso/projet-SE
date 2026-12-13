@@ -1,6 +1,6 @@
 # Défauts à corriger
 
-Tenu par Claude, créé le 12/12 (`REVUE_CODE_2026-12-12.md`, T5). Contient les défauts du code,
+Tenu par Claude, créé le 12/12 (`docs/archives/REVUE_CODE_2026-12-12.md`, T5). Contient les défauts du code,
 des tests, des outils et de la documentation en retard sur le code. Les risques et les
 questions ouvertes restent dans `RISQUES.md` ; un défaut qui en vient y renvoie (Rxx).
 
@@ -34,7 +34,7 @@ dans `ETAT.md` les P1 ouverts.
 | B18 | P3 | `bus_close` : entre la récupération de l'affichage par `waitpid` et la remise à 0 de `interrupt_term_pid`, un Ctrl-C peut envoyer `SIGTERM` à un pid réattribué | `src/obsbus.c` | attendre par `waitid(..., WEXITED \| WNOWAIT)`, remettre `interrupt_term_pid` à 0, puis récupérer le fils | corrigé (revue du 13/12, point 3) |
 | B19 | P3 | Relecture : captures dans `../donnees/captures`, quel que soit l'emplacement du fichier `.obs` et le dossier courant | `visu/main.c` | captures dans `<dossier du .obs>/captures`, comme en direct | corrigé (revue du 13/12, point 4) |
 | B20 | P3 | Le message « capture enregistrée » reste affiché 4 s même si t a changé | `visu/main.c` | l'effacer quand t change | corrigé (revue du 13/12, point 5) |
-| B21 | P3 | Fichiers de travail à la racine du dépôt | racine, `docs/archives/` | y déplacer `PROMPT_*`, `SUIVI_*`, `CONSIGNES_*`, `DECISIONS_A_PRENDRE.md`, `reponses.md`, `REVUE_CODE_*` ; mettre à jour les renvois | ouvert |
+| B21 | P3 | Fichiers de travail à la racine du dépôt | racine, `docs/archives/` | y déplacer `PROMPT_*`, `SUIVI_*`, `CONSIGNES_*`, `DECISIONS_A_PRENDRE.md`, `reponses.md`, `REVUE_CODE_*` ; mettre à jour les renvois | corrigé (revue du 13/12, point 6) |
 
 B1 à B8 viennent de la revue du 12/12 ; B9 à B11 ont été relevés pendant T1 à T4 ;
 B12 à B15 pendant la préparation et les étapes 1 à 4 de la tâche 5 ; B16 à B21 viennent de la

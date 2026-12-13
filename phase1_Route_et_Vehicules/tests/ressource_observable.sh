@@ -1,7 +1,7 @@
 #!/bin/bash
 # G2 (D34, D36 à D38) : ressource observable entre sim ou sim_proc et un consommateur lancé par
-# -g. Les numéros sont ceux de CONSIGNES_TACHE5_2026-12-12.md, étape 4. Chaque scénario vérifie
-# à la fin qu'il ne reste aucun processus non zombie dans le groupe de la simulation.
+# -g. Les numéros sont ceux de docs/archives/CONSIGNES_TACHE5_2026-12-12.md, étape 4. Chaque
+# scénario vérifie à la fin qu'il ne reste aucun processus non zombie dans le groupe de la simulation.
 
 set -u
 cd "$(dirname "$0")/.."
