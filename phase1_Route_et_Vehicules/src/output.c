@@ -21,7 +21,7 @@ static FILE *open_in(const char *dir, const char *name) {
         fprintf(stderr, "erreur : chemin trop long : %s/%s\n", dir, name);
         return NULL;
     }
-    FILE *f = fopen(path, "w");
+    FILE *f = fopen(path, "we");   /* e : O_CLOEXEC, le consommateur n'en hérite pas (B16) */
     if (f == NULL) {
         perror(path);
     }

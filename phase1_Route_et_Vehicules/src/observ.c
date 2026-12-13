@@ -61,7 +61,7 @@ int obs_writer_open(ObsWriter *writer, const char *path, const ObsTopology *topo
 
     writer->path = path;
     writer->last_t = -1;
-    writer->file = fopen(path, "wb");
+    writer->file = fopen(path, "wbe");   /* e : O_CLOEXEC, comme dans output.c (B16) */
     if (writer->file == NULL) {
         perror(path);
         return -1;

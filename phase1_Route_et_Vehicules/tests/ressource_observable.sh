@@ -96,6 +96,20 @@ csv_sans_g() {
         echec "CSV différents d'une exécution sans -g"
 }
 
+# Le consommateur <pid> n'a que 0, 1, 2 et direct.obs (B16). Un descripteur que ce script a
+# lui-même reçu (make -j, terminal) ne vient pas de la simulation : il n'est pas compté.
+descripteurs() {
+    local fd n cible
+    for fd in "/proc/$1/fd/"*; do
+        n=${fd##*/}
+        cible=$(readlink "$fd") || continue
+        [ "$n" -le 2 ] || [ "$cible" = "$tmp/direct.obs" ] ||
+            [ "$cible" = "$(readlink "/proc/$$/fd/$n")" ] ||
+            echec "le consommateur hérite de $cible (descripteur $n)"
+    done
+    [ -n "${n:-}" ] || echec "descripteurs du consommateur illisibles"
+}
+
 message() {
     grep -q "$1" "$tmp/err" || echec "message « $1 » absent"
 }
@@ -184,6 +198,7 @@ consommateur=$(attendre_consommateur) || echec "consommateur introuvable"
 sleep 0.5
 vehicule=$(pgrep -P "$pid" -x sim_proc | tail -n 1)
 [ -n "$vehicule" ] || echec "aucun véhicule"
+descripteurs "$consommateur"
 grep -q memfd:observations "/proc/$pid/maps" || echec "segment absent chez le parent"
 grep -q memfd:observations "/proc/$consommateur/maps" || echec "segment absent chez le consommateur"
 grep -q memfd:observations "/proc/$vehicule/maps" && echec "un véhicule hérite de la projection"
@@ -227,8 +242,10 @@ code=$?
 
 echo "10. sim avec -g, puis Ctrl-C"
 nouveau
-lancer "$BIN/sim" -L 200 -a 0.8 -p 0.3 -T 10000000 -g "$BIN/obs_dump"
+lancer "$BIN/sim" -L 200 -a 0.8 -p 0.3 -T 10000000 -g "$BIN/obs_dump" -r "$tmp/ref.obs"
+consommateur=$(attendre_consommateur) || echec "consommateur introuvable"
 sleep 1
+descripteurs "$consommateur"
 kill -INT -- "-$pid"
 finir 0
 csv_complets
