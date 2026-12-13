@@ -203,15 +203,24 @@ void bus_close(ObsBus *bus, int cause) {
             perror("sem_post");
         }
         /* P1, option (a) : attendre la fermeture de l'affichage. Le SIGTERM part du
-           gestionnaire : un Ctrl-C ne peut pas se perdre entre un test et waitpid. */
+           gestionnaire : un Ctrl-C ne peut pas se perdre entre un test et l'attente.
+           WNOWAIT laisse le fils zombie, donc son pid réservé, jusqu'à ce que le gestionnaire
+           ne puisse plus l'utiliser (B18). */
         interrupt_term_pid = bus->pid;
+        siginfo_t info;
+        while (waitid(P_PID, (id_t)bus->pid, &info, WEXITED | WNOWAIT) != 0) {
+            if (errno != EINTR) {
+                perror("waitid");
+                break;
+            }
+        }
+        interrupt_term_pid = 0;
         while (waitpid(bus->pid, NULL, 0) < 0) {
             if (errno != EINTR) {
                 perror("waitpid");
                 break;
             }
         }
-        interrupt_term_pid = 0;
         bus->pid = 0;
     }
     release(bus);
