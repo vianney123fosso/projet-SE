@@ -136,6 +136,7 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
     }
     char message[640] = "";
     double message_end = 0.0, work = 0.0;
+    int64_t shown_t = -1;   /* t de l'image précédente */
 
     while (!WindowShouldClose()) {
         double start = GetTime();
@@ -160,6 +161,10 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
         }
         if (source->count > 0) {
             source_get(source, timeline.current, &obs);
+            if (obs.t != shown_t) {
+                shown_t = obs.t;
+                message_end = 0.0;   /* le message de capture concernait l'ancien t (B20) */
+            }
         }
 
         bool capturing = IsKeyPressed(KEY_F12);
