@@ -112,12 +112,13 @@ RAYLIB_FLAGS := -std=c99 -O1 -fno-strict-aliasing -D_DEFAULT_SOURCE -DPLATFORM_D
                 -I$(RAYLIB)/external/glfw/include
 WINDOW_LIBS := -lGL -lX11 -ldl -lrt
 
-build/raylib/%.o: $(RAYLIB)/%.c
+# Dépendance au makefile : un changement d'option doit recompiler raylib (B17).
+build/raylib/%.o: $(RAYLIB)/%.c $(MAKEFILE_LIST)
 	mkdir -p build/raylib
 	$(CC) $(RAYLIB_FLAGS) -c $< -o $@
 
 # Police liée dans l'exécutable ; le nom des symboles vient du nom du fichier.
-build/raylib/police.o: $(VISU)/police/DejaVuSans.ttf
+build/raylib/police.o: $(VISU)/police/DejaVuSans.ttf $(MAKEFILE_LIST)
 	mkdir -p build/raylib
 	cd $(VISU)/police && ld -r -b binary -z noexecstack -o $(CURDIR)/$@ DejaVuSans.ttf
 
