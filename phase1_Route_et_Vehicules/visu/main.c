@@ -18,9 +18,6 @@
    Codes de retour : 0 à la fermeture de la fenêtre, 1 si le fichier ou le segment est invalide
    ou la fenêtre impossible à ouvrir, 2 si le fichier est coupé avant toute donnée. */
 
-/* En relecture, comme ../donnees pour les CSV : à lancer depuis le dossier de la phase. En
-   direct : D/captures. */
-#define CAPTURE_DIR "../donnees/captures"
 #define MESSAGE_SECONDS 4.0
 
 #ifdef __SANITIZE_ADDRESS__
@@ -37,7 +34,8 @@ static const char *base_name(const char *path) {
     return slash != NULL ? slash + 1 : path;
 }
 
-/* Enregistre l'image en cours de dessin. message reçoit le résultat, à afficher. */
+/* Enregistre l'image en cours de dessin dans dir, créé au besoin : <dossier du .obs>/captures en
+   relecture, D/captures en direct. message reçoit le résultat, à afficher. */
 static void capture(const char *dir, const char *name, int64_t t, char *message, size_t size) {
     if (mkdir(dir, 0777) != 0 && errno != EEXIST) {
         snprintf(message, size, "capture impossible : %s : %s", dir, strerror(errno));
@@ -207,7 +205,15 @@ static int replay(const char *path) {
         const char *title = base_name(path);
         char name[256];
         snprintf(name, sizeof name, "%.*s", (int)strcspn(title, "."), title);
-        status = show(&source, title, CAPTURE_DIR, name);
+        /* Chemin du fichier jusqu'au dernier « / » compris ; rien pour le dossier courant. */
+        char captures[4096];
+        int length = snprintf(captures, sizeof captures, "%.*scaptures", (int)(title - path), path);
+        if (length < 0 || (size_t)length >= sizeof captures) {
+            fprintf(stderr, "erreur : chemin trop long : %s\n", path);
+            status = 1;
+        } else {
+            status = show(&source, title, captures, name);
+        }
     }
     source_free(&source);
     return status;

@@ -82,7 +82,7 @@ En relecture, la fenêtre s'ouvre en pause, à t = 0 ; en direct, elle s'ouvre e
 | → et ← | un pas en avant, en arrière |
 | + et − | vitesse de lecture : 1, 2, 5, 10, 20, 60 pas/s |
 | Début, Fin | première, dernière observation |
-| F12 | capture dans `donnees/captures/` (en direct : sous-dossier `captures/` du dossier `-o`) |
+| F12 | capture dans un sous-dossier `captures/` : à côté du fichier `.obs` en relecture, dans le dossier `-o` en direct |
 | Échap | quitter |
 
 En direct, l'affichage règle le rythme : en pause il ne lit plus rien, le tampon de 64
