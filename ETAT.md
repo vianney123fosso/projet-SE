@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-12
+Dernière mise à jour : 2026-12-13
 
 ## Où on en est
 
@@ -55,9 +55,10 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 
 ## En cours
 
-G0 à G4 terminées le 12/12. Contrôle visuel de G3 et G4 par Vianney attendu.
+Aucune tâche de code en cours.
 
-Tâche 5, interface graphique (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
+Tâche 5, interface graphique : terminée le 12/12, contrôle visuel fait et G3, G4 validées par
+Vianney le 13/12 (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
 dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
 
 - **Étape 0** : T1 à T5 de la revue commitées (sept commits, `ffa0cc5` à `08f5437`).
@@ -103,13 +104,10 @@ dans `CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape
 
 ## Prochaine action
 
-1. **Contrôle visuel (Vianney)** : G3, relire V5 et une simulation de 500 pas (`README.md`,
-   « Affichage ») ; G4, `tests/scenarios_visu.sh`. Puis clôture de la tâche 5.
-2. Ligne G3, G4 de `SPEC.md` §10 : texte à proposer à Vianney.
-3. D5 : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
+1. D5 (tâche 4) : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
-4. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
-5. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
+2. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
+3. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
 
 La capacité de l'entrée (R39) est reportée au giratoire : ne pas modifier D20 ni D21.
 
