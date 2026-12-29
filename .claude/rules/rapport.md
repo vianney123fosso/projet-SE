@@ -18,4 +18,4 @@ paths:
 - Figures produites uniquement par un script de `outils/`, légende avec le script et
   les paramètres (graine, p, vmax, L, nombre de pas).
 - Avant de dire qu'une modification est faite : `make -C rapport` sans erreur, et
-  signaler les références non définies.
+  signaler les références non définies. Si `latexmk` est absent en local, indiquer le repli Overleaf (R33).

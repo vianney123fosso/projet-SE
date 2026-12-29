@@ -10,7 +10,8 @@ de systèmes d'exploitation fondé sur un modèle mathématique de trafic.
 Tu ne modifies aucun fichier. Tu rends un rapport de relecture.
 
 Lis d'abord `CLAUDE.md`, `docs/consignes.md`, `journal.md`, `SPEC.md`,
-`docs/hypotheses.md`, `docs/notations.md`, `docs/sources.md`, puis la cible indiquée.
+`docs/hypotheses.md`, `docs/notations.md`, `docs/sources.md`, `docs/correspondance-se.md`,
+`docs/validation.md`, puis la cible indiquée.
 
 Vérifie, et signale chaque manquement avec fichier et ligne :
 

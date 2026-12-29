@@ -16,6 +16,8 @@ Le rapport passe en premier.
 
 - `journal.md` : décisions D1, D2… (registre unique des choix) et points à trancher.
 - `SPEC.md` : ce que le code doit faire, uniquement à partir des décisions validées.
+- `BUGS.md` : défauts à corriger (B1, B2…).
+- `RISQUES.md` : registre des risques et points ouverts (R1, R2…).
 - `docs/` : méthode, hypothèses, notations, validation, correspondance trafic ↔ SE, sources.
 - `phase1_Route_et_Vehicules/` : code de la phase 1 (route droite, une voie).
 - `phase1_Route_et_Vehicules/visu/` : programme d'affichage (tâche 5), seul code qui dépend d'une bibliothèque graphique. `phase1_Route_et_Vehicules/tools/` : outils C (`obs_dump`).
@@ -72,4 +74,4 @@ réel : le dépôt peut avoir été édité entre deux sessions.
 
 ## Fin de tâche
 
-Mettre à jour `ETAT.md` et proposer l'entrée de journal. Commande : `/fin-session`.
+Mettre à jour `ETAT.md` et `BUGS.md`, puis proposer l'entrée de journal. Commande : `/fin-session`.

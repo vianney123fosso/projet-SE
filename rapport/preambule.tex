@@ -17,6 +17,7 @@
 
 \usepackage{algorithm}
 \usepackage{algpseudocode}
+\floatname{algorithm}{Algorithme}
 
 \usepackage[numbers,sort&compress]{natbib}
 
@@ -26,6 +27,15 @@
 
 \usepackage[hidelinks]{hyperref}
 \usepackage[french,nameinlink]{cleveref}
+
+\crefname{regle}{règle}{règles}
+\Crefname{regle}{Règle}{Règles}
+\crefname{lemme}{lemme}{lemmes}
+\Crefname{lemme}{Lemme}{Lemmes}
+\crefname{corollaire}{corollaire}{corollaires}
+\Crefname{corollaire}{Corollaire}{Corollaires}
+\crefname{remarque}{remarque}{remarques}
+\Crefname{remarque}{Remarque}{Remarques}
 
 % ---------------------------------------------------------------
 % Environnements de rigueur
@@ -40,8 +50,10 @@
   {\thmname{#1} \thmnote{#3}}
 \theoremstyle{hyp}
 \newtheorem*{hypothese@}{Hypothèse}
+\makeatletter
 \newenvironment{hypothese}[2]%
-  {\begin{hypothese@}[#1 (#2)]}{\end{hypothese@}}
+  {\begin{hypothese@}[#1 (#2)]\phantomsection\def\@currentlabel{#1}}{\end{hypothese@}}
+\makeatother
 
 \theoremstyle{plain}
 \newtheorem{proposition}{Proposition}[chapter]

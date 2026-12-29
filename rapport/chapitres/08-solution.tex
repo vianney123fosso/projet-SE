@@ -3,7 +3,7 @@
 %% Objectif : Décrire l'architecture multiprocessus qui résout le problème formulé au chapitre 7.
 %% Exigence du prof couverte (docs/consignes.md) : 4
 %% Hypothèses utilisées : (aucune)
-%% Décisions utilisées (journal.md) : —
+%% Décisions utilisées (journal.md) : D23--D28, D33--D38
 %% Dernière modification : 2026-12-11
 %% ---------------------------------------------------------------
 \chapter{Solution proposée}\label{ch:solution}
@@ -12,14 +12,14 @@
 \afaire{Processus simulation, véhicules, piétons ; fork ; cycle de vie ; récupération.}
 
 \section{État partagé}
-\afaire{Mémoire partagée, structure, double tampon.}
+\afaire{Mémoire partagée, structure, barrière en deux phases (D25) et tampon circulaire borné (D34).}
 
 \section{Primitives de synchronisation}
 \afaire{Sémaphores, barrière, file ; pseudo-code.}
 
 \section{Signaux et communication}
-\afaire{Arrêt, pause, tubes vers l'affichage.}
+\afaire{Arrêt, pause, segment partagé \texttt{memfd\_create} vers l'affichage (D34, D37).}
 
 \section{Reproductibilité}
-\afaire{Générateur aléatoire par véhicule.}
+\afaire{Tirage sans état fonction de (graine, id, t) (D27).}
 
