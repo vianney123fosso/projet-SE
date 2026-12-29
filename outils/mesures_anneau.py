@@ -50,6 +50,12 @@ def run_sim(options, workdir):
 
 
 def diagramme(args):
+    if args.T <= args.T0:
+        sys.exit(f"erreur : -T ({args.T}) doit être strictement supérieur à --T0 ({args.T0})")
+    if args.pas_N < 1:
+        sys.exit(f"erreur : --pas-N ({args.pas_N}) doit valoir au moins 1")
+    if args.graines < 1:
+        sys.exit(f"erreur : --graines ({args.graines}) doit valoir au moins 1")
     os.makedirs(DEST, exist_ok=True)
     out_path = os.path.join(DEST, f"diagramme_p{args.p}.csv")
     with tempfile.TemporaryDirectory() as tmp, open(out_path, "w", newline="") as out:
@@ -103,6 +109,10 @@ def outflow(times):
 def bouchon(args):
     if args.N < 4:
         sys.exit("erreur : -N doit valoir au moins 4 (il faut K = N // 2 >= 2 passages)")
+    if args.N >= args.L:
+        sys.exit(f"erreur : -N ({args.N}) doit être strictement inférieur à -L ({args.L})")
+    if args.graines < 1:
+        sys.exit(f"erreur : --graines ({args.graines}) doit valoir au moins 1")
     os.makedirs(DEST, exist_ok=True)
     out_path = os.path.join(DEST, f"bouchon_{'anneau' if args.anneau else 'route'}.csv")
     k = args.N // 2
