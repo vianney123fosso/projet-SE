@@ -99,15 +99,16 @@ csv_sans_g() {
 # Le consommateur <pid> n'a que 0, 1, 2 et direct.obs (B16). Un descripteur que ce script a
 # lui-même reçu (make -j, terminal) ne vient pas de la simulation : il n'est pas compté.
 descripteurs() {
-    local fd n cible
+    local fd n cible vus=0
     for fd in "/proc/$1/fd/"*; do
         n=${fd##*/}
         cible=$(readlink "$fd") || continue
+        vus=$((vus + 1))
         [ "$n" -le 2 ] || [ "$cible" = "$tmp/direct.obs" ] ||
             [ "$cible" = "$(readlink "/proc/$$/fd/$n")" ] ||
             echec "le consommateur hérite de $cible (descripteur $n)"
     done
-    [ -n "${n:-}" ] || echec "descripteurs du consommateur illisibles"
+    [ "$vus" -gt 0 ] || echec "descripteurs du consommateur illisibles"
 }
 
 message() {

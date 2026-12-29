@@ -27,6 +27,17 @@ for _ in $(seq 20); do
     [ "$vivants" -gt 1 ] && break
 done
 kill -INT -- "-$pid"
+# Attente bornée : un sim_proc qui ignorerait SIGINT bloquerait le test et remplirait /tmp (B15).
+for _ in $(seq 50); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+done
+if kill -0 "$pid" 2>/dev/null; then
+    echo "erreur : sim_proc tourne encore 5 s après SIGINT"
+    kill -KILL -- "-$pid" 2>/dev/null
+    echo "V14 : ÉCHEC"
+    exit 1
+fi
 wait "$pid"
 code=$?
 sleep 1

@@ -34,12 +34,14 @@ grep -q '^interruption (SIGINT)' "$tmp/erreurs.txt" || echec "message d'interrup
 for f in trace:4 compteurs:8; do
     nom=${f%:*}.csv
     champs=${f#*:}
+    [ -s "$tmp/$nom" ] || echec "$nom : fichier absent ou vide"
     [ -z "$(tail -c 1 "$tmp/$nom")" ] || echec "$nom : dernière ligne coupée"
     awk -F, -v n="$champs" '!/^#/ && NF != n { exit 1 }' "$tmp/$nom" ||
         echec "$nom : ligne sans $champs champs"
 done
 t_trace=$(tail -n 1 "$tmp/trace.csv" | cut -d, -f1)
 t_compteurs=$(tail -n 1 "$tmp/compteurs.csv" | cut -d, -f1)
+case "$t_compteurs" in ''|*[!0-9]*) echec "dernier t invalide dans compteurs.csv : « $t_compteurs »" ;; esac
 [ "$t_trace" = "$t_compteurs" ] || echec "dernier t : $t_trace et $t_compteurs"
 echo "code $code ; $(cat "$tmp/erreurs.txt") ; dernier t des deux fichiers : $t_trace"
 echo "interruption de sim : OK"

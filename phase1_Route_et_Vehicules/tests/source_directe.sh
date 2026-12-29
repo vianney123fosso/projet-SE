@@ -97,7 +97,9 @@ message "^fin : interrompue, 74 observations"
 echo "5. panne d'un véhicule"
 lancer "$BIN/sim_proc" -A -L 60 -N 20 -p 0.3 -T 10000000 -g "$BIN/lecteur_visu"
 sleep 1
-kill -KILL "$(pgrep -P "$pid" -x sim_proc | tail -n 1)"
+vehicule=$(pgrep -P "$pid" -x sim_proc | tail -n 1)
+[ -n "$vehicule" ] || echec "aucun véhicule"
+kill -KILL "$vehicule"
 finir 1
 message "^fin : panne"
 
@@ -108,7 +110,6 @@ for pause in -1 10; do
     unset VISU_PAUSE
     sleep 1
     kill -KILL "$pid"
-    wait "$pid" 2>/dev/null   # ici, pour que bash n'annonce pas cette mort
     finir 137
     message "^fin : parent disparu"
 done

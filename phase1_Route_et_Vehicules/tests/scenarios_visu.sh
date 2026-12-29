@@ -13,7 +13,7 @@ echecs=0
 
 # Processus non zombies du groupe.
 vivants() {
-    ps -o stat= -g "$1" | grep -vc '^Z'
+    ps -o pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { n++ } END { print n + 0 }'
 }
 
 # scenario <numéro> <code attendu> <pas> <consigne>
@@ -25,13 +25,19 @@ scenario() {
     echo "$consigne"
     read -rp "Entrée pour lancer " || exit 1
     rm -f "$sortie/pid"
+    local tueur=
     if [ "$n" -eq 5 ]; then
         (sleep 5; kill -KILL "$(cat "$sortie/pid")") 2>/dev/null &
+        tueur=$!
     fi
     # Le pid du parent est celui du groupe : exec garde le pid du shell intermédiaire.
     bash -c 'echo $$ > "$1/pid"; exec ./sim_proc -L 60 -a 0.6 -p 0.3 -T "$2" -o "$1" -g visu/visu' \
         _ "$sortie" "$pas" > /dev/null
     local code=$? groupe
+    if [ -n "$tueur" ]; then
+        kill "$tueur" 2>/dev/null
+        wait "$tueur" 2>/dev/null || true
+    fi
     groupe=$(cat "$sortie/pid")
     if [ "$(vivants "$groupe")" -ne 0 ]; then
         echo "parent terminé ; en attente de la fermeture de la fenêtre"

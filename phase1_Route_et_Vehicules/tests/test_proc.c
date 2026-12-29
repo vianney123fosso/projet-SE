@@ -106,20 +106,6 @@ int main(void) {
     params.steps = 500;
     compare("alpha 1, v_inj = v_max", params, NULL, 0, NULL, 0);
 
-    /* Charge (complète V13, limitée par l'entrée, R36) : route pleine au départ, L = 500,
-       donc 500 processus véhicules simultanés, puis résorption du bouchon. */
-    params_default(&params);
-    params.road_length = 500;
-    params.alpha = 1.0;
-    params.p = 0.2;
-    params.steps = 3000;
-    static Placement full[ROAD_LENGTH_MAX];
-    for (int x = 0; x < params.road_length; x++) {
-        full[x].x = x;
-        full[x].v = 0;
-    }
-    compare("charge, route pleine (500 processus)", params, full, params.road_length, NULL, 0);
-
     /* V13, route pleine par la configuration de départ (décision C) : L = 500, p = 0.2. */
     params_default(&params);
     params.road_length = 500;
