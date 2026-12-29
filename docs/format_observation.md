@@ -79,6 +79,7 @@ Une ligne par observation ; chaque véhicule est écrit `id:cellule:vitesse`.
 
 Sont invalides :
 - un nombre magique ou une version inconnus ;
+- `cell_count` hors de [1, 512] ;
 - `count` hors de [0, `cell_count`], un véhicule hors de [0, `cell_count` − 1] ;
 - un `t` qui ne croît pas de 1 ;
 - un drapeau inconnu, un marqueur avec des véhicules ou sans cause connue ;
@@ -87,7 +88,10 @@ Sont invalides :
 ## Segment partagé (`ObsShared`, option `-g`)
 
 Décisions D34, D36 à D38. Structure : `phase1_Route_et_Vehicules/include/obsbus.h`. Segment créé
-par le parent (`memfd_create`), distinct de celui de la simulation.
+par le parent (`memfd_create`), distinct de celui de la simulation. À la création, le parent vérifie
+que `atomic_is_lock_free` est vrai pour `written` et `end_cause` (sinon erreur, code 1). Les fichiers
+ouverts par le parent (`trace.csv`, `compteurs.csv` et `-r`) portent `FD_CLOEXEC` (mode `e` de
+`fopen`, B16) : le consommateur n'en hérite pas.
 
 | Champ | Écrit par | Sens |
 |---|---|---|
@@ -110,7 +114,7 @@ accès. Un échec d'`exec` revient au parent par un tube `O_CLOEXEC` : erreur, c
 **Producteur** (le parent), pour chaque observation :
 1. attendre `empty`, par tranches de 100 ms ; à chaque tranche, abandonner si Ctrl-C a été reçu,
    se détacher si le consommateur est terminé ;
-2. copier dans `ring[written mod K_obs]` ;
+2. copier dans `ring[written mod K_obs]` et mettre à jour `end_t = t` ;
 3. incrémenter `written`, **puis** poster `full`.
 
 À la fin : écrire `end_cause`, puis poster `full` une fois de plus.

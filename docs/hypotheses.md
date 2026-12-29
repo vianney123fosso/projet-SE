@@ -63,6 +63,8 @@ Aucune hypothèse validée pour l'instant. Les hypothèses seront écrites à l'
 - Statut : proposée
 - Décision liée (journal.md) : D4, D27
 
+## Hypothèse issue du mode anneau (proposée, à valider)
+
 ### H-04 — Bord périodique (mode anneau)
 - Énoncé (mathématique) : en mode anneau, les cases se lisent modulo `L` : la case `L` est la case 0, pour l'écart comme pour le déplacement ; le nombre de véhicules `N` est constant.
 - Origine : simplification (dispositif de mesure, pas une route réelle)
@@ -72,4 +74,4 @@ Aucune hypothèse validée pour l'instant. Les hypothèses seront écrites à l'
 - Relâchée à l'étape : route ouverte (H-02) et giratoire.
 - Testée par : `tests/test_anneau.c` (traces calculées à la main, conservation de `N`), V2 cyclique sous `-DVERIFS`.
 - Statut : proposée
-- Décision liée (journal.md) : D29 (proposée)
+- Décision liée (journal.md) : D29

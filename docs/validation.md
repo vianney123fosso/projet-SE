@@ -11,20 +11,20 @@ tolérance, et la source (passage localisé).
 
 ## 1. Ce qu'on valide
 
-Trois niveaux (`docs/validation.md`, revue du 11/12) :
+Trois niveaux (version 1 de ce document, revue du 11/12) :
 
-- **V1 — validité du modèle** : le modèle reproduit-il ce qu'il prétend reproduire ?
-- **V2 — correction de l'implémentation concurrente** : le programme calcule-t-il
+- **N1 — validité du modèle** : le modèle reproduit-il ce qu'il prétend reproduire ?
+- **N2 — correction de l'implémentation concurrente** : le programme calcule-t-il
   exactement le modèle décrit ?
-- **V3 — performance** : que coûte la solution SE ?
+- **N3 — performance** : que coûte la solution SE ?
 
-Ce fichier porte sur V1. **[v2]** Les « vérifications de sûreté de base » de la
-version 1 (absence de collision, conservation) passent en V2 : l'absence de collision
+Ce fichier porte sur N1. **[v2]** Les « vérifications de sûreté de base » de la
+version 1 (absence de collision, conservation) passent en N2 : l'absence de collision
 est une proposition démontrée à partir des règles (D15), donc la mesurer ne valide pas
 le modèle, elle vérifie le code. C'est le filtre 1 appliqué à notre propre liste.
 « Conservation du flux » devient **conservation du nombre de véhicules** :
-arrivées = entrées + file d'attente, entrées = sorties + véhicules sur la route. Sur
-une route ouverte, c'est le nombre de véhicules qui se conserve, pas le débit.
+arrivées = entrées + file + perdues, et entrées + placés = sorties + sur_route (D20, R20).
+Sur une route ouverte, c'est le nombre de véhicules qui se conserve, pas le débit.
 
 ---
 
@@ -46,7 +46,7 @@ viennent d'eux. F1 est notre ajout, et leur première qualité manquait (F4).
 3. **F3 — Fait reconnu** [appert-santen, §2.3]. Le critère porte sur un fait observé
    dans les mesures du trafic et admis par la communauté.
    **[v2]** Les « lois physiques strictes » (conservation, absence de collision) sortent
-   de F3 : ce sont des propriétés démontrées, traitées en V2. Les garder ici
+   de F3 : ce sont des propriétés démontrées, traitées en N2. Les garder ici
    contredirait F1.
 4. **F4 — Simplicité de mise en œuvre** [appert-santen, §2.3]. Le critère s'applique
    avec un capteur virtuel et des moyennes, sans instrumentation propre à un modèle.
@@ -63,11 +63,11 @@ viennent d'eux. F1 est notre ajout, et leur première qualité manquait (F4).
   mesures de terrain [appert-santen, §3.2].
 - **Densité locale.** Calculée par ρ = J / v à partir du débit et de la vitesse moyenne
   au capteur [appert-santen, §2.1 ; knospe2000].
-- **Unités physiques.** Il faut Δx et Δt (point Q4). À titre d'exemple sourcé, Knospe et
+- **Unités physiques.** Il faut Δx et Δt (point Q3). À titre d'exemple sourcé, Knospe et
   al. utilisent pour NaSch une cellule de 7,5 m et un pas de 1,2 s [knospe2004].
 - **Géométrie.** Toutes les données ci-dessous viennent d'autoroutes allemandes.
   Knospe et al. testent sur un anneau périodique d'au moins 10 000 cellules
-  [knospe2004]. Notre objet est un giratoire urbain : voir Q3.
+  [knospe2004]. Notre objet est un giratoire urbain : voir Q2.
 
 ---
 
@@ -83,7 +83,7 @@ viennent d'eux. F1 est notre ajout, et leur première qualité manquait (F4).
 | C-f | macro | **[v2]** Bouchons : vitesse de remontée et débit de sortie | vitesse du front aval d'un bouchon ; débit en sortie de bouchon | remontée à 15–18 km/h selon Appert et Santen, d'après Kerner [appert-santen, §2.1] ; rapport débit maximal / débit de sortie ≈ 1,5 [knospe2004, §II.B] | débit de sortie égal au débit maximal [knospe2004, §V.A] |
 | C-g | spécifique | Attente aux entrées et famine | voir §4.4 | voir §4.4 | sans objet |
 
-**[v2]** C-f est ajouté. Il figurait déjà dans `docs/validation.md` (C4) et Knospe et al.
+**[v2]** C-f est ajouté. Il figurait déjà dans la version 1 de ce document (C4) et Knospe et al.
 l'utilisent dans leur test. Il est très discriminant pour NaSch.
 
 ### 4.1 Corrélation croisée
@@ -114,7 +114,7 @@ pas une preuve mathématique de l'existence des phases.
 
 ### 4.2 Temps intervéhiculaires
 
-Définition en simulation : t_h = d / v, avec d la distance au véhicule précédent et v la
+Définition en simulation : t_h = d / v (pour v > 0), avec d la distance au véhicule précédent et v la
 vitesse [knospe2004, §III].
 
 **[v2]** À accorder avec nos notations : l'écart de la phase 2 (`x_m − x − 1`) compte les
@@ -147,7 +147,7 @@ une source sur les décélérations réelles (à trouver), puis converti.
 
 **[v2]** Avec D7 en vigueur, notre modèle échoue à ce critère par construction. Ce
 n'est pas une tautologie (la fréquence des freinages forts dépend de la densité), mais
-le résultat est connu d'avance. Voir Q2.
+le résultat est connu d'avance. Voir Q1.
 
 ### 4.4 Attente aux entrées et famine
 
@@ -182,25 +182,25 @@ Références propres aux giratoires (à lire avant usage) :
 brutes, seulement des figures publiées. Options : (a) critères qualitatifs chiffrés
 (position de la coupure, du maximum) ; (b) distributions paramétriques publiées (par
 exemple M3 calibrée) ; (c) numérisation des figures, imprécise. À trancher avant de
-lancer une simulation. La règle de `docs/validation.md` s'applique : tolérance écrite
+lancer une simulation. La règle de la version 1 de ce document s'applique : tolérance écrite
 avant la mesure.
 
 ---
 
 ## 6. Points à trancher
 
-- **Q2 — Quel modèle valide-t-on ?** Les décisions en vigueur (D4, D6, D7, D12)
+- **Q1 — Quel modèle valide-t-on ?** Les décisions en vigueur (D4, D6, D7, D12)
   définissent NaSch. Le protocole de la version 1 vise à « prouver la supériorité de
   notre modèle » sur NaSch. Il faut donc soit (a) valider NaSch et documenter ses
   limites avec ces critères, soit (b) construire un modèle qui lève certaines limites
   (temps courts, freinage, synchronisé), NaSch restant le témoin. L'option (b)
   correspond à l'objectif de construire nos propres modèles, mais elle remet en cause
   D7 et peut-être D6.
-- **Q3 — Référence empirique pour un giratoire.** Les critères C-b à C-f viennent de
+- **Q2 — Référence empirique pour un giratoire.** Les critères C-b à C-f viennent de
   données d'autoroute sans bretelles [knospe2002]. Sur l'anneau d'un giratoire, les
   vitesses sont faibles et les distances courtes. Il faut décider quels critères
   restent pertinents, et sur quelles portions (branches d'approche, anneau).
-- **Q4 — Δx et Δt**, nécessaires pour C-c, C-e et C-f.
+- **Q3 — Δx et Δt**, nécessaires pour C-c, C-e et C-f.
 - **C-h** — capacité d'entrée : à retenir ou non.
 
 ## Sources

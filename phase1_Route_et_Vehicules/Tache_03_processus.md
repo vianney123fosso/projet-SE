@@ -101,7 +101,7 @@ Identiques à la tâche 2. La ligne du terminal ajoute le nombre de processus v�
 
 `trace.csv` et `compteurs.csv` gardent exactement le format de la tâche 2, lignes de `trace.csv` triées par id croissant dans chaque pas (rien de plus, pour permettre la comparaison). `echecs_fork` est affiché en fin d'exécution.
 
-Script `compare_phases.sh` : lance `./sim` (tâche 2) et `./sim_proc` (tâche 3) avec les mêmes paramètres et la même graine, puis compare les deux `trace.csv` et les deux `compteurs.csv` avec `diff`.
+Script `compare_phases.sh` : lance `./sim` (tâche 2) et `./sim_proc` (tâche 3) avec les mêmes paramètres et la même graine, puis compare les deux `trace.csv` et les deux `compteurs.csv` avec `cmp -s` (et `diff` en cas d'écart).
 
 ## 6. Contrôles et tests
 
@@ -112,7 +112,7 @@ V1–V4 de la tâche 2 restent actifs dans le parent (étape 4).
 - **V13 charge** : L = 500, α = 1, p = 0.2, T = 5000, en deux cas.
   - Route vide au départ. L'exécution se termine (pas d'interblocage) et V11 tient. L'entrée limite le flux : au plus 53 processus simultanés observés (R19, R36).
   - Route pleine au départ (décision C, 11/12) : `-c pleine`, 500 véhicules à l'arrêt, donc 500 processus créés au départ. Critères : l'exécution se termine ; V1–V4 et V12 tiennent (build `-DVERIFS`) ; même trace que la version séquentielle à partir de la même configuration de départ, que `./sim` sait charger (`compare_phases.sh -L 500 -c pleine -a 1 -p 0.2 -T 5000`).
-- **V14 interruption** : Ctrl-C au milieu d'une exécution longue. Aucun processus restant (`pgrep` sur le nom de l'exécutable ne renvoie rien).
+- **V14 interruption** : Ctrl-C au milieu d'une exécution longue. Aucun processus non zombie restant dans le groupe de la simulation (`ps -o stat= -g "$pid" | grep -vc '^Z'`, vérifié dans `tests/v14_interruption.sh`).
 
 ## 7. Tâches de code
 

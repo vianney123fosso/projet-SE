@@ -1,6 +1,6 @@
 # Interface graphique — brief (version 2)
 
-> Document de travail du 12/12, conservé pour la traçabilité. Les décisions retenues sont D33 à D40 (`journal.md`) et la spec `phase1_Route_et_Vehicules/Tache_05_interface.md` ; elles priment en cas d'écart. Correction du 12/12 : le passage de `man 2 fork` cité est dans la section DESCRIPTION, pas NOTES ; il ne parle pas de bibliothèques graphiques. Le fait qu'une bibliothèque graphique crée des threads est à mesurer en G0.
+> Document de travail du 12/12, conservé pour la traçabilité. Les décisions retenues sont D33 à D41 (`journal.md`) et la spec `phase1_Route_et_Vehicules/Tache_05_interface.md` ; elles priment en cas d'écart. Correction du 12/12 : le passage de `man 2 fork` cité est dans la section DESCRIPTION, pas NOTES ; il ne parle pas de bibliothèques graphiques. Le fait qu'une bibliothèque graphique crée des threads est à mesurer en G0.
 
 Version 2 du 12/12. Elle remplace la version 1, qui proposait un visualiseur en Python, contraire à la consigne.
 

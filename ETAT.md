@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-13
+Dernière mise à jour : 2026-12-29
 
 ## Où on en est
 
@@ -15,7 +15,7 @@ Règle de mise à jour écrite dans `SPEC.md` §5, avec la preuve de l'exclusion
 corollaire D16 (à relire par Vianney).
 Sous-tâches 2.1, 2.2, 2.3 : code terminé le 11/12. V5 complet (t = 0, 1, 2 conformes), V6
 identique à la tâche 1 (sortie à t = 12) ; builds normal, `-DVERIFS` et ASan/UBSan : sorties
-identiques, aucune assertion. Validation de Vianney attendue.
+identiques, aucune assertion.
 Sous-tâche 2.4 : code terminé le 11/12. Tirage D27 (`src/alea.c`, valeur de contrôle vérifiée),
 facteur aléatoire, graine `uint64_t`, L ≤ 512. V5, V6, V7 et le tirage dans `tests/` (`make test`),
 tous OK en build normal, `-DVERIFS` et ASan/UBSan. Sous-tâches 2.1 à 2.4 validées et commitées
@@ -52,12 +52,7 @@ créé. Régression OK en build normal, `-DVERIFS` et ASan/UBSan + `-DVERIFS`.
 - Règle des commits : par Vianney, ou par Claude sur son ordre (`CLAUDE.md`).
 - `RISQUES.md` : registre des risques et points ouverts (R1–R44).
 - `BUGS.md` : défauts à corriger (B1–B21).
-
-## En cours
-
-Aucune tâche de code en cours.
-
-Tâche 5, interface graphique : terminée le 12/12, contrôle visuel fait et G3, G4 validées par
+- Tâche 5, interface graphique : terminée le 12/12, contrôle visuel fait et G3, G4 validées par
 Vianney le 13/12 (spec version 2 validée le 12/12, `Tache_05_interface.md` ; étapes
 dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bilan par étape :
 
@@ -107,12 +102,16 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
   relecture à côté du `.obs`, message de capture effacé quand t change, fichiers de travail de la
   racine dans `docs/archives/`.
 
+## En cours
+
+Aucune tâche de code en cours.
+
 ## Prochaine action
 
 1. D5 (tâche 4) : dans la conversation du rapport, à partir de `docs/validation.md` et des mesures sur
    l'anneau (`donnees/anneau/`).
 2. Relecture par Vianney de `SPEC.md` §5 et de H-01 à H-04.
-3. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4).
+3. Textes à proposer à Vianney : `SPEC.md` pour D29 à D31 (B3), journal (B4), arbitrage B10 (`-N` en anneau).
 
 La capacité de l'entrée (R39) est reportée au giratoire : ne pas modifier D20 ni D21.
 
@@ -121,8 +120,6 @@ La capacité de l'entrée (R39) est reportée au giratoire : ne pas modifier D20
 - D5 : critères de validation (`docs/validation.md`).
 - Points à trancher 3 à 5 du journal ; points restants de la revue du 11/12.
 - Plan du rapport (`rapport/chapitres/`) : à valider.
-- `references.bib` : l'entrée `barlovic1998` porte l'eprint cond-mat/9810306 (celui de
-  `evans1999`) alors que `sources.md` donne cond-mat/9804170. À vérifier.
 
 ## Informations manquantes
 

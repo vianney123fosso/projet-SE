@@ -22,6 +22,8 @@ un problème de systèmes d'exploitation et propose une solution.
 ├── ETAT.md                   état courant, fichier de reprise
 ├── journal.md                registre des décisions, idées, points à trancher
 ├── SPEC.md                   spécification du code (décisions validées uniquement)
+├── BUGS.md                   défauts à corriger (B1, B2…)
+├── RISQUES.md                registre des risques et points ouverts (R1, R2…)
 ├── docs/
 │   ├── consignes.md          consignes du prof
 │   ├── methode.md            cycle de travail, commits, reprise
@@ -30,6 +32,8 @@ un problème de systèmes d'exploitation et propose une solution.
 │   ├── correspondance-se.md  trafic ↔ systèmes d'exploitation
 │   ├── validation.md         critères de validation (D5)
 │   ├── format_observation.md format des observations (-r, D35)
+│   ├── analyse_interface.md  comparaison des architectures d'affichage (12/12)
+│   ├── brief_interface.md    brief initial de l'interface graphique (12/12)
 │   ├── sources.md            références et statut de vérification
 │   ├── archives/             fichiers de travail terminés (consignes, revues, réponses)
 │   └── lectures/             notes de lecture
@@ -52,7 +56,8 @@ make -C rapport                            # rapport/build/main.pdf
 ```
 
 Prérequis : `gcc`, `make` ; LaTeX avec `latexmk`, `babel-french`, `siunitx`,
-`todonotes`, `cleveref`, `algorithmicx` ; Python 3 avec numpy et matplotlib.
+`todonotes`, `cleveref`, `algorithmicx` (non installé localement, voir `RISQUES.md`, R33) ;
+Python 3 avec numpy et matplotlib (environnement `.venv` à configurer, voir `BUGS.md`, B1).
 
 ## Affichage
 

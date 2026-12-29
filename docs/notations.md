@@ -7,41 +7,43 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 
 | Symbole | Nom dans le code | Signification | Nature | Unité modèle | Unité physique | Décision |
 |---------|------------------|---------------|--------|--------------|----------------|----------|
-| `L` | `ROAD_LENGTH` | nombre de cellules de la route (provisoire : 50 en tâche 1, 30 par défaut en tâche 2) | paramètre | cellule | m (× Δx) | D1 |
+| `L` | `road_length` | nombre de cellules de la route (provisoire : 50 en tâche 1, 30 par défaut en tâche 2) | paramètre | cellule | m (× Δx) | D1 |
 | `Δx` | — | longueur d'une cellule | paramètre | — | m | à fixer |
 | `Δt` | — | durée d'un pas | paramètre | — | s | à fixer |
-| `t` | — | temps discret | état | pas | s (× Δt) | |
+| `t` | `t` | temps discret | état | pas | s (× Δt) | |
 | `x` | `x` | position de l'avant du véhicule | état | cellule | m | D14 |
 | `v` | `v` | vitesse | état | cellule/pas | m/s | D14, D15 |
-| `vmax` | `V_MAX` | vitesse maximale (provisoire : 5) | paramètre | cellule/pas | m/s | D15 |
+| `vmax` | `v_max` | vitesse maximale (provisoire : 5) | paramètre | cellule/pas | m/s | D15 |
 | `a` | — | accélération (= 1) | paramètre | cellule/pas² | m/s² | D6, D14 |
-| `l` | `length` | longueur du véhicule (= 1) | paramètre | cellule | m | D12, D14 |
+| `l` | — (`l = 1`, D12) | longueur du véhicule (= 1) | paramètre | cellule | m | D12, D14 |
 | — | `active` | véhicule présent sur la route | état | booléen | — | D9 |
 | `p` | `p` | probabilité du facteur aléatoire (défaut provisoire : 0) | paramètre | — | — | D4, tâche 2 |
 | `α` | `alpha` | probabilité d'arrivée par pas (défaut provisoire : 0,3) | paramètre | — | véh./s (α/Δt) | D20 |
 | `v_inj` | `v_inj` | vitesse maximale à l'entrée (défaut provisoire : 0) | paramètre | cellule/pas | m/s | D21 |
-| `Q_max` | `Q_max` | capacité de la file d'attente à l'entrée (défaut provisoire : 10) | paramètre | véhicule | — | D20 |
-| `T` | `T` | nombre de pas simulés (défaut provisoire : 50) | paramètre | pas | s (× Δt) | tâche 2 |
-| — | `graine` | graine des tirages, `uint64_t` (défaut provisoire : 1) | paramètre | — | — | D27 |
+| `Q_max` | `queue_max` | capacité de la file d'attente à l'entrée (défaut provisoire : 10) | paramètre | véhicule | — | D20 |
+| `T` | `steps` | nombre de pas simulés (défaut provisoire : 50) | paramètre | pas | s (× Δt) | tâche 2 |
+| — | `seed` | graine des tirages, `uint64_t` (défaut provisoire : 1) | paramètre | — | — | D27 |
+| `C1` | littéral dans `alea.c` | constante impaire `0xD1B54A32D192ED03` multipliant `id` (sans source, choisie par Vianney) | paramètre | — | — | D27 |
+| `C2` | littéral dans `alea.c` | constante impaire `0x8CB92BA72F3D8DD7` multipliant `t` (sans source, choisie par Vianney) | paramètre | — | — | D27 |
 | `N_MAX` | — | nombre d'emplacements de la réserve de véhicules (= L) | paramètre | véhicule | — | D19 |
-| `occ_t(c)` | `occ` | occupation de la case `c` à `t` : indice du véhicule ou −1 | état | — | — | D18 |
-| `g(x)` | `ecart` | écart : cases libres devant `x`, plafonné à `vmax` | état (déduit de `occ`) | cellule | m | D18 |
-| `Q` | `file` | véhicules en attente d'entrée | état | véhicule | — | D20 |
-| `ξ` | `tirage` | tirage dans [0, 1), fonction de (graine, id, t) | état (aléatoire) | — | — | D27 |
+| `occ_t(c)` | `occ` | occupation de la case `c` à `t` : indice du véhicule ou `CELL_FREE` (−1) | état | — | — | D18 |
+| `g(x)` | `gap` | écart : cases libres devant `x`, plafonné à `vmax` | état (déduit de `occ`) | cellule | m | D18 |
+| `Q` | `queue` | véhicules en attente d'entrée | état | véhicule | — | D20 |
+| `ξ` | `tirage` | tirage dans [0, 1), fonction de (`seed`, `id`, `t`) | état (aléatoire) | — | — | D27 |
 | — | `id` | numéro unique d'un véhicule, croissant à chaque entrée | état | — | — | tâche 2 |
-| — | `arrivees`, `entrees`, `sorties`, `perdues` | compteurs cumulés | observable | véhicule | — | D20, tâche 2 |
+| — | `arrivals`, `entries`, `exits`, `lost` | compteurs cumulés | observable | véhicule | — | D20, tâche 2 |
 | `L_MAX` | `ROAD_LENGTH_MAX` | borne de `L` (512), taille du segment partagé | paramètre | cellule | — | D24 |
 | — | `alive` | processus véhicules créés et pas encore attendus (affiché `proc=`) | observable | processus | — | V12 |
 | — | `fork_failures` | échecs de `fork` à l'entrée (affiché `echecs_fork=`) | observable | — | — | spec phase 3 |
 | — | `placed` | véhicules posés à la main au départ (tests), sert uniquement au contrôle V4 | observable | véhicule | — | RISQUES.md R20 |
-| — | `ring` (`-A`) | mode anneau : positions modulo `L`, aucune arrivée | paramètre | booléen | — | D29 (proposée) |
-| — | `start` (`-c`) | configuration de départ : vide, pleine, aléatoire, bouchon (véhicules à l'arrêt) | paramètre | — | — | décisions C, E (11/12) ; D29 (proposée) |
-| `N` | `initial_count` (`-N`) | nombre de véhicules au départ (aléatoire, bouchon) ; constant sur l'anneau | paramètre | véhicule | — | D29 (proposée) |
-| `T0` | `warmup` (`-w`) | pas de mise en régime, non écrits dans les fichiers | paramètre | pas | s (× Δt) | D29 (proposée) |
-| — | `passages` | véhicules ayant franchi la limite `x = L` (sortie, ou retour en 0 sur l'anneau) | observable | véhicule | — | D29 (proposée) |
+| — | `ring` (`-A`) | mode anneau : positions modulo `L`, aucune arrivée | paramètre | booléen | — | D29 |
+| — | `start` (`-c`) | configuration de départ : vide, pleine, aléatoire, bouchon (véhicules à l'arrêt) | paramètre | — | — | D30 |
+| `N` | `initial_count` (`-N`) | nombre de véhicules au départ (aléatoire, bouchon) ; constant sur l'anneau | paramètre | véhicule | — | D29 |
+| `T0` | `warmup` (`-w`) | pas de mise en régime, non écrits dans les fichiers | paramètre | pas | s (× Δt) | D29 |
+| — | `passages` | véhicules ayant franchi la limite `x = L` (sortie, ou retour en 0 sur l'anneau) | observable | véhicule | — | D29 |
 | `x_m`, `K` | — | point de mesure et nombre de passages pour le débit de sortie d'un bouchon (`outils/mesures_anneau.py`, provisoires) | paramètre de mesure | cellule, véhicule | — | D5 (ouverte) |
 | `K_obs` | `OBS_SLOTS` | emplacements du tampon de la ressource observable (provisoire : 64) | paramètre | observation | — | D34 |
-| `M_obs` | — | observations gardées par `visu` pour revenir en arrière en direct (1 000, confirmé en G4 : 8,3 Mo au plus) | paramètre | observation | — | tâche 5 |
+| `M_obs` | `SOURCE_HISTORY` | observations gardées par `visu` pour revenir en arrière en direct (1 000, confirmé en G4 : 8,3 Mo au plus) | paramètre | observation | — | tâche 5 |
 | — | `Observation` | état visible à `t` : compteurs, véhicules (id, cellule, vitesse), processus vivants | observable | — | — | D35 |
 | — | `ObsTopology` | cellules, coordonnées de dessin, types, successeurs | paramètre | — | — | D35 |
 | — | `written` | observations publiées dans le tampon | observable | observation | — | D34 |

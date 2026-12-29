@@ -2,8 +2,8 @@
 
 Version 2 du 12/12. Emplacement : `phase1_Route_et_Vehicules/Tache_05_interface.md`.
 
-- **Validation.** Version 2 validée par Vianney le 12/12 : D33 à D38 en vigueur ; P1, option (a) ; P2, option (a).
-- **Statut.** L'architecture a été validée par Vianney le 12/12. La version 2 corrige les points relevés par l'agent avant de coder (fin du flux, arrêt avec tampon plein, Ctrl-C de `sim`, remplissage des structures, ordre de fin, builds). Les textes de D33 à D38 ont changé : ils sont à revalider (§2). Deux points restent à décider par Vianney (§9) ; le texte applique l'option recommandée, marquée comme telle.
+- **Validation.** Version 2, D33 à D41, P1 option (a) et P2 option (a) validées par Vianney le 12/12 ; G3 et G4 validées le 13/12.
+- **Statut.** Tâche terminée (G0 à G4, revue B16–B21 du 13/12). Les décisions D33 à D41 sont en vigueur dans `journal.md`.
 - **Prérequis.** Tâches 1 à 3 validées ; T1 à T5 de `docs/archives/REVUE_CODE_2026-12-12.md` faites et commitées.
 
 ## 1. Principe et options comparées
@@ -28,7 +28,7 @@ Version 2 du 12/12. Emplacement : `phase1_Route_et_Vehicules/Tache_05_interface.
 
 ## 2. Décisions
 
-### À revalider (texte modifié en version 2)
+### En vigueur (version 2 validée le 12/12)
 
 | N° | Décision |
 |---|---|
@@ -45,8 +45,7 @@ Version 2 du 12/12. Emplacement : `phase1_Route_et_Vehicules/Tache_05_interface.
 |---|---|
 | D39 | Langages : tout le projet est en C (C11), interface comprise ; C++ seulement si une décision le prévoit. Python sert uniquement à l'analyse des données du rapport (`outils/`), jamais au simulateur ni à l'interface |
 | D40 | Emplacement : le code de la tâche 5 va dans `phase1_Route_et_Vehicules/` (`visu/`, `tools/`, sources communes dans `src/` et `include/`), sous le même `makefile`. La réorganisation du dépôt en dossiers communs à toutes les phases sera décidée avant le giratoire |
-
-**À venir :** D41, la bibliothèque graphique et l'accord pour cette dépendance, limitée à `visu/`, après G0.
+| D41 | Bibliothèque graphique : raylib 6.2 (licence zlib), liée statiquement, utilisée seulement dans `visu/`. Sources copiées dans le dépôt, avec la licence. Police : DejaVu Sans, copiée avec sa licence |
 
 **Valeurs de travail, provisoires :**
 - K_obs = 64 (`OBS_SLOTS`, redéfinissable à la compilation) ;
@@ -136,7 +135,7 @@ typedef struct {
 } ObsShared;
 ```
 
-`atomic_is_lock_free` doit être vrai pour `written` et `end_cause`. Sinon : erreur au démarrage, code 1.
+`atomic_is_lock_free` doit être vrai pour `written` et `end_cause`. Sinon : erreur au démarrage, code 1. Les fichiers ouverts par le parent (`trace.csv`, `compteurs.csv` et `-r`) portent `FD_CLOEXEC` (mode `e` de `fopen`, B16) : le consommateur n'en hérite pas. Le consommateur vérifie que la taille du segment correspond à `sizeof(ObsShared)` (refuse une autre valeur de `OBS_SLOTS`).
 
 ### Producteur : le parent, dans `sim` et `sim_proc`
 
@@ -160,9 +159,9 @@ typedef struct {
 
 **Fin**, dans tous les cas où le parent se termine lui-même. Causes : `OBS_END_NORMAL` (T pas faits), `OBS_END_INTERRUPTED` (Ctrl-C ou arrêt depuis l'affichage), `OBS_END_FAULT` (panne d'un véhicule, ou échec de `proc_start`).
 1. **Véhicules** (`sim_proc`). Fin normale ou interruption : `proc_stop_vehicles` (indicateur `finish`, `go`, récupération). Panne ou échec au démarrage : `proc_kill_vehicles` (`SIGKILL`, récupération).
-2. **Fichier `-r` :** écrire le marqueur de fin (§3) et fermer.
+2. **Fichiers de sortie :** fermer les CSV (complets même si la fenêtre reste ouverte longtemps) et le fichier `-r` (avec marqueur de fin, §3).
 3. **Consommateur encore rattaché :** `end_cause = cause`, puis poster `full` une fois de plus. Le marqueur n'occupe pas de place : un sémaphore n'a pas de borne utile ici (`SEM_VALUE_MAX`).
-4. **Attente du consommateur :** `waitpid` bloquant, relancé sur `EINTR`. Si un `SIGINT` arrive pendant cette attente (compteur d'interruptions augmenté depuis le début de l'attente), envoyer `SIGTERM` au consommateur. Option recommandée P1, §9.
+4. **Attente du consommateur :** `interrupt_term_pid` est posé puis `waitid(P_PID, ..., WEXITED | WNOWAIT)` attend la fin du consommateur (relancé sur `EINTR`). Un `SIGINT` pendant cette attente envoie `SIGTERM` au consommateur depuis le gestionnaire de signal (P1, option (a)). `interrupt_term_pid` est remis à 0 avant le `waitpid` final, afin qu'un `SIGTERM` ne puisse jamais viser un pid réattribué (B18).
 5. **`sim_proc` :** contrôle V12 (`proc_check_no_child`), puis `proc_release`.
 6. **Code de retour :** 0 pour une fin normale ou une interruption, 1 pour une panne ou un échec au démarrage.
 
@@ -233,7 +232,7 @@ Pour `sim` et `sim_proc` :
 | `main.c` | gestionnaire de `SIGINT` (même code que `main_proc.c`) et test entre deux pas ; observation et consommateur |
 | `main_proc.c` | observation et consommateur ; ordre de fin du §4 |
 | `include/proc.h`, `src/proc.c` | `proc_destroy` découpé en `proc_stop_vehicles`, `proc_check_no_child` (V12) et `proc_release` ; `proc_abort` découpé en `proc_kill_vehicles` et `proc_release`. `proc_destroy` et `proc_abort` restent, comme enchaînements de ces fonctions, pour les usages sans consommateur (tests) |
-| `makefile` | variable `MODE` (`normal`, `verifs`, `debug`), un dossier d'objets par mode (`build/$(MODE)/`), `CFLAGS` et `LDFLAGS` transmis à toutes les cibles, tests compris ; cible `check` ; build de test `k1` (`-DOBS_SLOTS=1`, objets et exécutables dans `build/k1/`) ; cible `obs_dump` dans `all` ; cible `visu` séparée, hors de `all`, `test` et `check` |
+| `makefile` | variable `MODE` (`normal`, `verifs`, `debug`), un dossier d'objets par mode (`build/$(MODE)/`), `CFLAGS` et `LDFLAGS` transmis à toutes les cibles, tests compris ; cible `check` ; build de test `k1` (`-DOBS_SLOTS=1`, objets et exécutables dans `build/k1/$(MODE)/`) ; cible `obs_dump` dans `all` ; cible `visu` séparée, hors de `all`, `test` et `check` |
 | `sim.c`, code des véhicules | aucun changement |
 
 ## 7. Sous-tâches
@@ -257,13 +256,11 @@ Chaque spec future (deux voies, giratoire, piétons, zones de conflit) contient 
 
 Le résultat visuel fait partie du critère de fin de la tâche. Les améliorations de confort sont des hors-séries.
 
-## 9. Points à décider par Vianney
+## 9. Décisions prises sur les points P1 et P2
 
 **P1 — Après la fin de la simulation, quelle que soit la cause, le parent attend-il la fermeture de la fenêtre ?**
-- **(a)** Oui. Pendant cette attente, un Ctrl-C termine l'affichage (`SIGTERM`) ← *recommandé, appliqué dans ce texte*. L'utilisateur voit l'état final ; le terminal rend la main à la fermeture ; V12 reste strict (aucun fils restant).
-- **(b)** Non. Le parent se termine et laisse l'affichage orphelin. Le terminal rend la main tout de suite, mais V12 doit exclure l'affichage, et un affichage orphelin n'est plus surveillé par personne.
-- **(c)** Le parent termine l'affichage à la fin. Pas d'attente, mais la fenêtre se ferme toute seule : on ne voit pas l'état final.
+- **(a) Retenu (12/12).** Oui. Pendant cette attente, un Ctrl-C termine l'affichage (`SIGTERM`). L'utilisateur voit l'état final ; le terminal rend la main à la fermeture ; V12 reste strict (aucun fils restant).
 
-**P2 — Commits entre les étapes de l'agent** : voir les consignes, « Points à décider ».
+**P2 — Commits entre les étapes de l'agent** : option (a) retenue le 12/12 (voir `docs/archives/CONSIGNES_TACHE5_2026-12-12.md`).
 
-**Valeurs provisoires** à revoir après G4 : K_obs, M_obs.
+**Valeurs gardées après G4 :** K_obs = 64, M_obs = 1 000.

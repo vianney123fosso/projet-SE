@@ -24,10 +24,10 @@ Faire circuler plusieurs véhicules sur une voie unique, avec les quatre règles
 | D15 exclusion = axiome | vérifiée à chaque pas (V1, V2) |
 | D17 une voie | pas de changement de voie |
 
-### Nouvelles (à reporter dans `journal.md`, numéros à ajuster si besoin)
+### Nouvelles (consignées dans `journal.md`)
 
 - **D18 — Écart lu sur la grille.** Le meneur n'est pas une donnée du véhicule : c'est une relation déduite de la configuration. L'écart d'un véhicule en x est le nombre de cases libres devant lui, lu dans la grille d'occupation, plafonné à v_max. Les cases d'indice ≥ L comptent comme libres. Si un véhicule est à portée, l'écart vaut x_m − x − 1 ; sinon il vaut v_max (cas du véhicule de tête compris). Aucune liste ordonnée des véhicules n'est maintenue. Raison : le même mécanisme servira pour plusieurs voies et pour les zones de conflit.
-- **D19 — Réserve fixe de véhicules.** Tableau de N_MAX = L véhicules, chacun avec un champ `actif`. Un véhicule sorti passe à `actif = 0` ; son emplacement est réutilisable. Aucune allocation pendant la simulation. Une entrée qui ne trouve pas d'emplacement libre est refusée (cas impossible tant que l'entrée exige la case 0 libre, gardé comme garde-fou).
+- **D19 — Réserve fixe de véhicules.** Tableau de N_MAX = L véhicules, chacun avec un champ `actif`. Un véhicule sorti passe à `actif = 0` ; son emplacement est réutilisable. Aucune allocation pendant la simulation. Une entrée qui ne trouve pas d'emplacement libre est un cas impossible (la case 0 libre implique au plus L − 1 véhicules actifs), contrôlé par `assert` (précisé par D32).
 - **D20 — Arrivées.** À chaque pas, une arrivée avec la probabilité α (processus de Bernoulli, équivalent discret de Poisson). L'arrivée rejoint une file d'attente hors route de capacité Q_max. Si la file est pleine, l'arrivée est perdue et comptée.
 - **D21 — Vitesse d'entrée.** Un véhicule entre en case 0 avec v = min(v_inj, écart), l'écart étant lu sur la grille après les déplacements. Raison : sans cette borne, un véhicule entré vite derrière un véhicule lent freine de v_inj à 0 au pas suivant (pas de collision, mais freinage brutal créé par la règle d'entrée). Avec la borne, ce véhicule ne subit aucun freinage forcé au pas suivant.
 - **D22 — Tirage aléatoire sans état** (définition définitive, intègre D27). Chaque tirage est une fonction pure de (graine, id, t), sans générateur à état et sans `rand()`. L'id 0 est réservé au tirage d'arrivée ; les véhicules ont des id ≥ 1, attribués par un compteur unique sur toute la simulation (pas l'indice de l'emplacement). t est l'instant du pas en cours, avant t ← t + 1. Raison : le résultat ne dépend pas de l'ordre de parcours des véhicules, ce qui permet la comparaison avec la phase 3. Définition exacte, en arithmétique `uint64_t` (modulo 2^64) :
@@ -62,17 +62,17 @@ typedef struct {
     double p, alpha;
     int v_inj, Q_max;
     long T;
-    unsigned long graine;
+    uint64_t graine;
 } Parametres;
 
 typedef struct {
-    long id;      /* numéro unique, croissant à chaque entrée (pour la trace) */
+    uint64_t id;  /* numéro unique, croissant à chaque entrée (D27) */
     int x, v;
     int actif;
 } Vehicule;
 
 typedef struct {
-    long t;
+    uint64_t t;   /* instant discret du pas en cours (D27) */
     Vehicule *veh;   /* N_MAX = L */
     int *occ;        /* occ[c] = indice dans veh, ou -1 */
     int file;        /* véhicules en attente d'entrée */
@@ -106,6 +106,7 @@ La nouvelle vitesse d'un véhicule doit être calculée dans une fonction isolé
 | Q_max | `-q` | int | 10 | ≥ 0 |
 | T | `-T` | long | 50 | ≥ 0 |
 | graine | `-s` | uint64_t | 1 | — |
+| dossier de sortie | `-o` | chaîne | `../donnees` | dossier existant (R27) |
 
 Lecture avec `getopt`. Valeur hors contrôle : message d'erreur et fin avec code 1. α doit pouvoir changer sans recompiler. La borne L ≤ 512 est celle de la phase 3 (L_MAX), appliquée dès maintenant.
 
@@ -134,7 +135,7 @@ Contrôles automatiques à chaque pas, activés par une option de compilation (`
 - **V1 exclusion** : au plus un véhicule actif par case.
 - **V2 ordre** : les véhicules actifs triés par position n'ont pas changé d'ordre relatif entre t et t + 1 (comparaison des id).
 - **V3 bornes** : 0 ≤ v ≤ v_max, et v' ≤ écart pour chaque véhicule.
-- **V4 conservation** : arrivees = entrees + file + perdues, et entrees = sorties + véhicules actifs.
+- **V4 conservation** : arrivees = entrees + file + perdues, et entrees + placed = sorties + véhicules actifs (`placed` : véhicules posés à la main au départ, R20 option 1).
 
 Tests de scénario : programmes dans `tests/`, lancés par `make test`. V5 et V6 placent leur configuration de départ dans le code du test, sans arrivées (α = 0), et comparent la sortie à l'attendu.
 - **V5 cas à la main** : L = 10, v_max = 3, p = 0, α = 0. Départ : A (x = 5, v = 2), B (x = 3, v = 2), C (x = 0, v = 0). Attendu :
@@ -158,9 +159,11 @@ Terminal, une ligne par pas :
 
 `.` = case vide, chiffre = vitesse.
 
-Fichiers :
-- `trace.csv` : `t,id,x,v`, une ligne par véhicule actif, pour l'état à t = 0 puis après chaque pas, triées par id croissant dans chaque pas ;
-- `compteurs.csv` : `t,arrivees,entrees,sorties,perdues,file,sur_route`, aux mêmes instants que `trace.csv`.
+Fichiers (en-tête et colonnes réels, `src/output.c`) :
+- en-tête de commentaire commun aux deux fichiers :
+  `# tache 2 ; L=<L> v_max=<v_max> p=<p> alpha=<alpha> v_inj=<v_inj> Q_max=<Q_max> T=<T> graine=<graine> ; anneau=<0|1> depart=<vide|pleine|aleatoire|bouchon> N=<N> T0=<T0>`
+- `trace.csv` : `t,id,x,v`, une ligne par véhicule actif, pour l'état à t = 0 puis après chaque pas (pour `t ≥ T0`), triées par id croissant dans chaque pas ;
+- `compteurs.csv` : `t,arrivees,entrees,sorties,perdues,file,sur_route,passages`, aux mêmes instants que `trace.csv` (`passages` : véhicules ayant franchi `x = L`, sortie ou retour en 0 sur l'anneau, D29).
 
 Script `balayage_alpha.sh` : lance la simulation pour une liste de valeurs de α (même graine, mêmes autres paramètres) et range chaque `compteurs.csv` sous un nom qui contient α.
 

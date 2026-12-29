@@ -27,7 +27,7 @@ Une étape non terminée reste « en cours » dans `ETAT.md`, avec ce qui manque
 
 ## Commits
 
-Un commit par intention cohérente, build vérifié. Ne pas ajouter `build/`, `*.o`, `sim`.
+Un commit par intention cohérente, build vérifié. Ne pas ajouter `build/`, `*.o`, `sim`, `sim_proc`, `obs_dump`, `visu/visu`.
 Ajouter les fichiers un par un plutôt que `git add .`.
 
 ```
@@ -53,6 +53,8 @@ Préfixes : `tâche N :`, `modèle :`, `rapport :`, `docs :`, `build :`, `config
 
 1. Lire `ETAT.md`.
 2. Lire les décisions « en vigueur » de `journal.md` et `SPEC.md`.
-3. `make -C phase1_Route_et_Vehicules && ./phase1_Route_et_Vehicules/sim`,
+3. `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check`,
+   `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check MODE=verifs`,
+   `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check MODE=debug`,
    puis `make -C rapport`.
 4. Reprendre à la prochaine action.
