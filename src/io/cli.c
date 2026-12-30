@@ -3,10 +3,11 @@
  * Invariants : valeur invalide : message et code 1.
  * Fonctions clés : cli_parse.
  */
-#define _POSIX_C_SOURCE 200809L /* getopt avec -std=c11 */
+#define _GNU_SOURCE /* getopt_long avec -std=c11 */
 
 #include "io/cli.h"
 #include <errno.h>
+#include <getopt.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,14 +18,18 @@ static void usage(const char *prog) {
     fprintf(stderr,
             "usage : %s [-L cases] [-m v_max] [-p p] [-a alpha] [-i v_inj] [-q Q_max]\n"
             "          [-T pas] [-s graine] [-o dossier] [-c depart] [-N n] [-A] [-w T0]\n"
-            "          [-r fichier] [-g programme]\n"
+            "          [-r fichier] [-g programme] [-k 1|2] [-G gamma] [-I t:voie] [-P 0|1]\n"
             "  défauts provisoires : -L 30 -m 5 -p 0 -a 0.3 -i 0 -q 10 -T 50 -s 1 -o donnees\n"
             "  -c vide|pleine|aleatoire|bouchon : configuration de départ, à l'arrêt (défaut :\n"
             "     vide ; aleatoire en anneau) ; -N : nombre de véhicules pour aleatoire et bouchon\n"
             "  -A : anneau (D29), sans arrivée : -a, -i et -q refusés, -N obligatoire\n"
             "  -w T0 : pas t < T0 non écrits dans les fichiers (défaut 0)\n"
             "  -r fichier : enregistrer une observation par pas (format .obs, à lire avec ./obs_dump)\n"
-            "  -g programme : lancer « programme --fd N --dossier D » pour lire les observations en direct\n",
+            "  -g programme : lancer « programme --fd N --dossier D » pour lire les observations en direct\n"
+            "  -k 1|2 (--voies) : nombre de voies, k * L <= 1024 ; -a et -q valent par voie\n"
+            "     à 2 voies, défauts : p = 0.2, gamma = 0.02 (0 en anneau)\n"
+            "  à 2 voies : -G gamma : probabilité d'ambulance par entrant ; -I t:voie : injecter\n"
+            "     une ambulance à l'instant t ; -P 0 : sans priorité (défaut 1)\n",
             prog);
 }
 
@@ -75,8 +80,10 @@ static void require(int ok, const char *message) {
 
 /* Contrôles du §4 de la tâche 2, avec message et code 1 (params_check garde les assert). */
 static void check_ranges(const Params *params) {
-    require(params->road_length >= 1 && params->road_length <= MAX_CELLS,
-            "-L doit être entre 1 et " TEXT(MAX_CELLS));
+    require(params->lanes >= 1 && params->lanes <= MAX_LANES, "-k doit être 1 ou 2");
+    require(params->road_length >= 1 && params->road_length <= MAX_CELLS / params->lanes,
+            "-L doit être entre 1 et " TEXT(MAX_CELLS) " / k");
+    require(params->gamma >= 0.0 && params->gamma <= 1.0, "-G doit être entre 0 et 1");
     require(params->v_max >= 1 && params->v_max <= V_MAX_LIMIT,
             "-m doit être entre 1 et " TEXT(V_MAX_LIMIT));
     require(params->p >= 0.0 && params->p <= 1.0, "-p doit être entre 0 et 1");
@@ -98,6 +105,19 @@ static int parse_start(const char *text) {
     exit(1);
 }
 
+static void parse_injection(const char *text, Params *params) {
+    char *end;
+    errno = 0;
+    long t = strtol(text, &end, 10);
+    if (errno != 0 || end == text || *end != ':' || t < 1 || (end[1] != '0' && end[1] != '1') ||
+        end[2] != '\0') {
+        fprintf(stderr, "erreur : -I attend t:voie (t >= 1, voie 0 ou 1), reçu « %s »\n", text);
+        exit(1);
+    }
+    params->inject_t = t;
+    params->inject_lane = end[1] - '0';
+}
+
 static int to_int(long value, char option) {
     if (value < -1000000 || value > 1000000) {
         fprintf(stderr, "erreur : -%c hors limites : %ld\n", option, value);
@@ -115,15 +135,31 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     bool seen_flow = false;      /* -a, -i ou -q donnés : refusés en anneau */
     bool seen_start = false;
     bool seen_count = false;
+    bool seen_p = false, seen_gamma = false, seen_two = false;
+    static const struct option long_options[] = {{"voies", required_argument, NULL, 'k'},
+                                                 {NULL, 0, NULL, 0}};
     int opt;
-    while ((opt = getopt(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:r:g:h")) != -1) {
+    while ((opt = getopt_long(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:r:g:hk:G:I:P:", long_options,
+                              NULL)) != -1) {
+        if (opt == 'G' || opt == 'I' || opt == 'P') {
+            seen_two = true;
+        }
         if (opt == 'a' || opt == 'i' || opt == 'q') {
             seen_flow = true;
         }
         switch (opt) {
         case 'L': params->road_length = to_int(parse_long(optarg, 'L'), 'L'); break;
         case 'm': params->v_max = to_int(parse_long(optarg, 'm'), 'm'); break;
-        case 'p': params->p = parse_double(optarg, 'p'); break;
+        case 'p': params->p = parse_double(optarg, 'p'); seen_p = true; break;
+        case 'k': params->lanes = to_int(parse_long(optarg, 'k'), 'k'); break;
+        case 'G': params->gamma = parse_double(optarg, 'G'); seen_gamma = true; break;
+        case 'I': parse_injection(optarg, params); break;
+        case 'P': {
+            long value = parse_long(optarg, 'P');
+            require(value == 0 || value == 1, "-P doit être 0 ou 1");
+            params->priority = value == 1;
+            break;
+        }
         case 'a': params->alpha = parse_double(optarg, 'a'); break;
         case 'i': params->v_inj = to_int(parse_long(optarg, 'i'), 'i'); break;
         case 'q': params->queue_max = to_int(parse_long(optarg, 'q'), 'q'); break;
@@ -157,8 +193,20 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     bool needs_count = params->start == START_RANDOM || params->start == START_JAM;
     require(!needs_count || seen_count, "-N est obligatoire avec -c aleatoire ou -c bouchon");
     require(needs_count || !seen_count, "-N ne s'emploie qu'avec -c aleatoire ou -c bouchon");
+    require(!seen_two || params->lanes == 2, "-G, -I et -P demandent -k 2");
+    require(!params->ring || (!seen_gamma && params->inject_t < 0),
+            "-G et -I sont sans objet en anneau (pas d'entrée)");
+    if (params->lanes == 2) {
+        if (!seen_p) {
+            params->p = P_BRAKE_DEFAULT;
+        }
+        if (!seen_gamma && !params->ring) {
+            params->gamma = GAMMA_AMB_DEFAULT;
+        }
+    }
     check_ranges(params);
-    require(params->initial_count >= 0 && params->initial_count <= params->road_length,
-            "-N doit être entre 0 et L");
+    require(params->inject_lane < params->lanes, "voie de -I hors de la route");
+    require(params->initial_count >= 0 && params->initial_count <= params_cells(params),
+            "-N doit être entre 0 et k * L");
     require(params->warmup >= 0 && params->warmup <= params->steps, "-w doit être entre 0 et T");
 }

@@ -51,3 +51,16 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 | `ρ` | — | densité | observable | véh./cellule | véh./km | |
 | `J` | — | débit | observable | véh./pas | véh./h | |
 | `n` | — | nombre de voies (sens à préciser, voir consignes) | paramètre | — | — | consigne |
+
+## Route à deux voies et ambulance (tâche 7)
+
+| Grandeur | Code | Classe | Unité |
+|----------|------|--------|-------|
+| nombre de voies | `lanes` (`-k`) | paramètre | — |
+| probabilité qu'un entrant soit une ambulance | `gamma` (`-G`) | paramètre | — |
+| instant et voie d'injection d'une ambulance | `inject_t`, `inject_lane` (`-I`) | paramètre | pas, — |
+| classe du véhicule | `cls` | paramètre du véhicule | — |
+| rayon de cession r = v_max | `YIELD_RADIUS` | paramètre | cellule |
+| voie | portée par la cellule | état | — |
+| véhicule rangé, ambulance cédée | `displaced`, `yield_to` | état | —, id |
+| temps de parcours de l'ambulance (entrée → sortie) | `mesure_ambulance` | observable | pas |

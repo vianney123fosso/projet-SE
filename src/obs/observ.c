@@ -60,11 +60,11 @@ void obs_build(Observation *obs, const State *state, int processes) {
     obs->exits = state->exits;
     obs->lost = state->lost;
     obs->passages = state->passages;
-    obs->queue = state->queue;
+    obs->queue = state_queue_total(state);
     obs->processes = processes;
 
     int count = 0;
-    for (int i = 0; i < state->params->road_length; i++) {
+    for (int i = 0; i < params_cells(state->params); i++) {
         const Vehicle *car = &state->vehicles[i];
         if (car->active) {
             obs->vehicles[count].id = car->id;
@@ -73,7 +73,9 @@ void obs_build(Observation *obs, const State *state, int processes) {
             obs->vehicles[count].lane = state->graph.cells[car->x].lane;
             obs->vehicles[count].dest = -1;
             obs->vehicles[count].wait_steps = 0;
-            obs->vehicles[count].flags = 0;
+            obs->vehicles[count].flags =
+                (car->cls == VEH_CLASS_AMBULANCE ? OBS_VEH_AMBULANCE : 0) |
+                (car->displaced ? OBS_VEH_YIELDING : 0);
             count++;
         }
     }

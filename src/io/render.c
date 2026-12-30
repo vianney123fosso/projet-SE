@@ -7,36 +7,46 @@
 #include <assert.h>
 #include <stdio.h>
 
-void render_road(const State *state, char *buf) {
+/* Voie 0 seule, ou voie donnée : '.' vide, chiffre = vitesse, 'A' ambulance. */
+static void render_lane(const State *state, int lane, char *buf) {
     assert(state != NULL && buf != NULL);
     const Params *params = state->params;
 
     for (int c = 0; c < params->road_length; c++) {
-        int i = state->occ[c];
+        int x = lane * params->road_length + c;
+        int i = state->occ[x];
         if (i == CELL_FREE) {
             buf[c] = '.';
         } else {
             const Vehicle *car = &state->vehicles[i];
-            assert(car->active && car->x == c);
+            assert(car->active && car->x == x);
             assert(car->v >= 0 && car->v <= 9);
-            buf[c] = (char)('0' + car->v);
+            buf[c] = car->cls == VEH_CLASS_AMBULANCE ? 'A' : (char)('0' + car->v);
         }
     }
     buf[params->road_length] = '\0';
 }
 
+void render_road(const State *state, char *buf) {
+    render_lane(state, 0, buf);
+}
+
 static void print_status(const State *state) {
     char road[ROAD_LENGTH_MAX + 1];
 
-    render_road(state, road);
+    printf("t=%4ld |", state->t);
+    /* Voie de gauche d'abord. */
+    for (int lane = state->params->lanes - 1; lane >= 0; lane--) {
+        render_lane(state, lane, road);
+        printf("%s|", road);
+    }
     if (state->params->ring) {
         /* D29 : ni file, ni sortie, ni perte ; le débit se lit sur les passages en x = 0. */
-        printf("t=%4ld |%s| anneau=%d passages=%ld", state->t, road, state_active_count(state),
-               state->passages);
+        printf(" anneau=%d passages=%ld", state_active_count(state), state->passages);
         return;
     }
-    printf("t=%4ld |%s| route=%d file=%d sortis=%ld perdus=%ld",
-           state->t, road, state_active_count(state), state->queue, state->exits, state->lost);
+    printf(" route=%d file=%d sortis=%ld perdus=%ld",
+           state_active_count(state), state_queue_total(state), state->exits, state->lost);
 }
 
 /* Une ligne par pas (tâche 2, §7). */

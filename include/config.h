@@ -15,10 +15,38 @@
 /* Longueur de route par défaut en cellules — option CLI -L. */
 #define ROAD_LENGTH_DEFAULT 30
 
-/* Vitesse maximale par défaut en cellules/pas — option CLI -v. */
+/* Vitesse maximale par défaut en cellules/pas — option CLI -m. */
 #define V_MAX_DEFAULT 5
 
-/* Borne supérieure de v_max (un chiffre par case en affichage ASCII) — option CLI -v. */
+/* Paramètres de référence du rapport (R77). Ceux du giratoire et des piétons ne sont pas encore
+   utilisés. En route à une voie (-k 1), les défauts de la tâche 6 (p = 0) sont conservés ;
+   P_BRAKE_DEFAULT et GAMMA_AMB_DEFAULT sont les défauts de -k 2. */
+#define DX_METERS 7.5
+#define DT_SECONDS 1.0
+#define RING_BRANCHES_DEFAULT 4
+#define RING_CELLS_DEFAULT 40
+#define BRANCH_LEN_IN 20
+#define BRANCH_LEN_OUT 20
+#define CROSSWALK_DELTA 1
+#define P_BRAKE_DEFAULT 0.2
+#define GAMMA_AMB_DEFAULT 0.02
+#define PED_WAVE_STEPS 3
+#define PED_QUEUE_MAX 20
+#define PED_QUOTA_MP 5
+#define ENTRY_TOKEN_ME 10
+#define INNER_LANE_LMAX 1
+#define TOL_HORIZON_H 3
+#define MEASURE_WARMUP_STEPS 500
+#define MEASURE_STEPS 5000
+#define MEASURE_SEEDS 30
+
+/* Nombre maximal de voies de la route droite — option CLI -k. */
+#define MAX_LANES 2
+
+/* Rayon de cession devant une ambulance, r = v_max (R50, R57). */
+#define YIELD_RADIUS(v_max) (v_max)
+
+/* Borne supérieure de v_max (un chiffre par case en affichage ASCII) — option CLI -m. */
 #define V_MAX_LIMIT 9
 
 /* Capacité du tampon circulaire d'observation (D34) ; -DOBS_SLOTS=1 en build k1. */

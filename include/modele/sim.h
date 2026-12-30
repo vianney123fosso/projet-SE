@@ -7,6 +7,7 @@
 #define MODELE_SIM_H
 
 #include "../config.h"
+#include "../se/conflit.h"
 #include "graphe.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -27,6 +28,10 @@ enum { MOVE_ON_ROAD, MOVE_EXITED, MOVE_WRAPPED };
 
 /* Id réservé aux tirages du placement initial (D27). */
 #define PLACEMENT_DRAW_ID UINT64_MAX
+/* Arrivées de la voie 1 (la voie 0 garde l'id 0) et classe d'un entrant : canaux distincts du
+   freinage, dont les id sont ceux des véhicules (D27, R64). */
+#define ARRIVAL1_DRAW_ID (UINT64_MAX - 1)
+#define CLASS_DRAW_ID (UINT64_MAX - 2)
 
 typedef struct {
     int road_length;     /* L */
@@ -41,14 +46,29 @@ typedef struct {
     int start;           /* configuration de départ (START_...) */
     int initial_count;   /* N : véhicules au départ pour START_RANDOM et START_JAM */
     long warmup;         /* T0 : pas de mise en régime, non écrits dans les CSV (D29) */
+    int lanes;           /* 1 ou 2 voies de même sens ; alpha et queue_max valent par voie */
+    double gamma;        /* probabilité qu'un entrant soit une ambulance (R64) */
+    long inject_t;       /* instant d'injection d'une ambulance, -1 : aucune (R64) */
+    int inject_lane;     /* voie de l'ambulance injectée */
+    bool priority;       /* cession devant l'ambulance active (R50) */
 } Params;
 
-/* D14 : état dynamique d'un véhicule (cellule x, vitesse v). */
+/* D14 : état dynamique d'un véhicule (cellule x, vitesse v), augmenté de la voie (portée par la
+   cellule : x = voie * L + position) et de la cession en cours (R57). */
 typedef struct {
     long id;
     int x;
     int v;
     bool active;
+    VehicleClass cls;    /* paramètre */
+    bool injected;       /* ambulance injectée (rendue à l'attente si fork échoue) */
+    bool displaced;      /* rangé : a quitté sa voie pour céder et n'y est pas revenu */
+    long yield_to;       /* id de l'ambulance qui l'a fait se ranger */
+    /* Projet du pas, écrit par le véhicule en phase 1, corrigé par le parent (arbitrage). */
+    bool change;         /* demande la voie voisine */
+    bool heir;           /* héritier de priorité */
+    int v_stay;          /* vitesse s'il reste sur sa voie */
+    long amb_seen;       /* ambulance vue derrière à t, 0 : aucune */
 } Vehicle;
 
 #define CELL_FREE (-1)
@@ -63,12 +83,26 @@ typedef struct {
     long *order_before;  /* id dans l'ordre des positions à t (contrôle V2) */
     long *order_after;   /* id dans l'ordre des positions à t + 1 (contrôle V2) */
     int order_count;     /* nombre d'id dans order_before (contrôle V2) */
-    int queue;           /* véhicules en attente d'entrée (D20) */
+    int queue;           /* véhicules en attente d'entrée, voie 0 (D20) */
+    int queue1;          /* voie 1 */
+    int pending[MAX_LANES];  /* ambulances injectées en attente d'entrée */
+    int entered[MAX_LANES];  /* emplacements entrés au dernier pas */
+    int entered_count;
     long next_id;
     long arrivals, entries, exits, lost;
     long passages;       /* véhicules franchissant la limite de sortie ou de tour */
     long placed;         /* véhicules posés à la main, pour V4 uniquement */
 } State;
+
+/* Cellules de la route, donc emplacements de la réserve (D19). */
+static inline int params_cells(const Params *params) {
+    return params->lanes * params->road_length;
+}
+
+/* Véhicules en attente, toutes voies. */
+static inline int state_queue_total(const State *state) {
+    return state->queue + state->queue1;
+}
 
 void params_default(Params *params);
 void params_check(const Params *params);
@@ -78,6 +112,9 @@ void state_attach(State *state, const Params *params, Vehicle *vehicles, int *oc
                   long *order_before, long *order_after);
 void state_free(State *state);
 int state_place(State *state, int x, int v);
+int state_place_class(State *state, int x, int v, VehicleClass cls);
+/* Arbitrage entre les deux phases : parent seul (R65). Sans effet à une voie. */
+void step_arbitrate(State *state);
 void grid_rebuild(State *state);
 int state_active_count(const State *state);
 

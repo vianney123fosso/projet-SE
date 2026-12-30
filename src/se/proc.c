@@ -126,7 +126,7 @@ static int reap(Shared *shared, int slot) {
  * Problème : partager l'état du modèle et les sémaphores de barrière entre le parent et tous
  *   les processus véhicules créés par fork().
  * Mécanisme : mmap(MAP_SHARED | MAP_ANONYMOUS) puis sem_init(..., pshared = 1, 0) pour
- *   go[0..L-1] et done.
+ *   go[0..voies*L-1] et done.
  * Invariant garanti : même espace d'état que le mode séquentiel, visibilité immédiate entre
  *   parent et fils après barrière.
  * Paramètre clé : MAX_VEHICLES, MAX_CELLS (voir include/config.h)
@@ -148,7 +148,7 @@ Shared *proc_create(const Params *params) {
     shared->alive = 0;
     shared->fork_failures = 0;
 
-    for (int s = 0; s < params->road_length; s++) {
+    for (int s = 0; s < params_cells(params); s++) {
         if (sem_init(&shared->go[s], 1, 0) != 0) {
             perror("sem_init");
             munmap(shared, sizeof *shared);
@@ -187,7 +187,7 @@ int proc_start(Shared *shared) {
 
 /* Contrôle des véhicules attendus après expiration d'une tranche (D31). */
 static int check_vehicles(Shared *shared) {
-    for (int s = 0; s < shared->params.road_length; s++) {
+    for (int s = 0; s < params_cells(&shared->params); s++) {
         pid_t pid = shared->pid[s];
         if (pid <= 0) {
             continue;
@@ -261,7 +261,7 @@ static int wait_done(Shared *shared) {
 }
 
 static int run_phase(Shared *shared, const bool *was_active, int count) {
-    for (int s = 0; s < shared->params.road_length; s++) {
+    for (int s = 0; s < params_cells(&shared->params); s++) {
         if (was_active[s] && post_sem(&shared->go[s]) != 0) {
             return -1;
         }
@@ -277,7 +277,7 @@ static int run_phase(Shared *shared, const bool *was_active, int count) {
 int proc_step(Shared *shared) {
     assert(shared != NULL);
     State *state = &shared->state;
-    int n = shared->params.road_length;
+    int n = params_cells(&shared->params);
 
     bool was_active[MAX_VEHICLES];
     int x_before[MAX_VEHICLES];
@@ -293,6 +293,8 @@ int proc_step(Shared *shared) {
     if (run_phase(shared, was_active, count) != 0) {
         return -1;
     }
+    /* Entre les deux barrières, tous les véhicules attendent : le parent arbitre seul. */
+    step_arbitrate(state);
     if (run_phase(shared, was_active, count) != 0) {
         return -1;
     }
@@ -307,20 +309,26 @@ int proc_step(Shared *shared) {
             }
             state->exits++;
             state->passages++;
-        } else if (state->vehicles[s].x < x_before[s]) {
+        } else if (shared->params.ring && state->vehicles[s].x % shared->params.road_length <
+                                              x_before[s] % shared->params.road_length) {
+            /* Position, et non cellule : un changement de voie n'est pas un passage. */
             state->passages++;
         }
     }
 
-    int slot = step_end(state);
-    if (slot >= 0) {
-        int r = spawn(shared, slot);
+    step_end(state);
+    for (int k = 0; k < state->entered_count; k++) {
+        int r = spawn(shared, state->entered[k]);
         if (r == -2) {
             return -1;
         }
         if (r == -1) {
-            entry_cancel(state, slot);
-            shared->fork_failures++;
+            /* Annulation de la dernière entrée à la première sans processus. */
+            for (int m = state->entered_count - 1; m >= k; m--) {
+                entry_cancel(state, state->entered[m]);
+                shared->fork_failures++;
+            }
+            break;
         }
     }
     assert(shared->alive == state_active_count(state));
@@ -329,7 +337,7 @@ int proc_step(Shared *shared) {
 
 void proc_release(Shared *shared) {
     assert(shared != NULL);
-    for (int s = 0; s < shared->params.road_length; s++) {
+    for (int s = 0; s < params_cells(&shared->params); s++) {
         sem_destroy(&shared->go[s]);
     }
     sem_destroy(&shared->done);
@@ -341,12 +349,12 @@ void proc_release(Shared *shared) {
 void proc_kill_vehicles(Shared *shared) {
     assert(shared != NULL);
 
-    for (int s = 0; s < shared->params.road_length; s++) {
+    for (int s = 0; s < params_cells(&shared->params); s++) {
         if (shared->pid[s] > 0) {
             kill(shared->pid[s], SIGKILL);
         }
     }
-    for (int s = 0; s < shared->params.road_length; s++) {
+    for (int s = 0; s < params_cells(&shared->params); s++) {
         if (shared->pid[s] > 0) {
             while (waitpid(shared->pid[s], NULL, 0) < 0 && errno == EINTR) {
             }
@@ -359,7 +367,7 @@ void proc_kill_vehicles(Shared *shared) {
 int proc_stop_vehicles(Shared *shared) {
     assert(shared != NULL);
     State *state = &shared->state;
-    int n = shared->params.road_length;
+    int n = params_cells(&shared->params);
     int status = 0;
 
     shared->finish = 1;

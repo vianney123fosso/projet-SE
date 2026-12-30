@@ -12,6 +12,8 @@ un choix qu'avec une décision dans `journal.md`.
 | État de la route | mémoire partagée | lecteurs/rédacteurs | `mmap(MAP_SHARED \| MAP_ANONYMOUS)` avant tout `fork` | D24 |
 | Pas de temps synchrone (D13) | phase de calcul puis phase de déplacement, chacune close par une barrière pilotée par le parent | barrière | sémaphores non nommés `go[s]`, `done` (`pshared = 1`) | D25 |
 | Écritures disjointes | chaque véhicule n'écrit que son emplacement et sa nouvelle vitesse ; le parent seul écrit la grille | absence de section critique : lectures pendant la phase de calcul, écritures disjointes pendant la phase de déplacement | aucun verrou par case ; l'exclusion découle de la Proposition 1 (`SPEC.md` §5.4) | D26 |
+| Case voisine demandée par deux véhicules (route à deux voies) | accès concurrent à une ressource, arbitré entre les deux barrières | exclusion mutuelle par arbitre central, ordre total | aucun verrou : le parent lit les demandes et corrige les perdants | R57, R65 |
+| Ambulance et véhicules devant elle | priorité transmise à celui qui bloque | inversion et héritage de priorité (non transitif) | champ du véhicule lu par l'arbitre | R42, R50, R63 |
 | Entrée de la route | arrivées → file → première cellule | producteur/consommateur | phase 3 : file gérée par le parent seul, pas de sémaphore | D20 ; non réalisé entre processus |
 | Giratoire saturé | cycle d'attente entre véhicules | interblocage | — | |
 | Priorité à l'anneau | ordre imposé d'acquisition des ressources | prévention de l'interblocage | — | |

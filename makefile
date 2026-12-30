@@ -36,10 +36,11 @@ LINK    := $(CC) $(LDFLAGS) $(MODE_LDFLAGS)
 HDRS     := $(wildcard $(INC_DIR)/*.h $(INC_DIR)/*/*.h)
 vpath %.c $(SRC_DIR) $(SRC_DIR)/modele $(SRC_DIR)/se $(SRC_DIR)/obs $(SRC_DIR)/io $(TOOL_DIR)
 LIB_OBJS := $(addprefix $(BUILD)/,sim.o graphe.o topo_route.o alea.o render.o output.o \
-              proc.o interrupt.o observ.o feed.o obsbus.o)
+              proc.o interrupt.o conflit.o observ.o feed.o obsbus.o)
 PROGS    := $(addprefix $(BUILD)/,sim sim_proc obs_dump)
 TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 test_v9 test_v10 \
-              test_proc test_anneau test_observ test_visu test_graphe)
+              test_proc test_anneau test_observ test_visu test_graphe \
+              test_conflit test_deux_voies)
 
 # Scripts de make check, dans l'ordre. echecs_fork.sh reste manuel (R28).
 CHECK_SCRIPTS := tools/compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
@@ -57,7 +58,7 @@ VISU_HDRS   := $(wildcard $(VISU)/*.h $(VISU)/render/*.h)
 VISU_LOGIC  := $(addprefix $(BUILD)/visu/,source.o timeline.o layout.o)
 VISU_WINDOW := $(addprefix $(BUILD)/visu/,main.o render/draw.o)
 
-.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 demo-tache6
+.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 demo-tache6 mesure-ambulance
 
 # sim : version séquentielle (tâche 2, référence). sim_proc : un processus par véhicule (tâche 3).
 all: $(PROGS)
@@ -165,6 +166,24 @@ check-tache6: $(PROGS) $(TACHE6_TESTS)
 
 demo-tache6:
 	demos/demo_tache6.sh
+
+# Tâche 7 : arbitrage, route à deux voies et ambulance, sim identique à sim_proc.
+TACHE7_TESTS := $(addprefix $(BUILD)/,test_conflit test_deux_voies test_visu test_observ)
+
+check-tache7: $(PROGS) $(TACHE7_TESTS)
+	@for t in $(TACHE7_TESTS); do ./$$t || { echo "ÉCHEC : $$t" >&2; exit 1; }; done
+	BIN=$(BUILD) tools/compare_phases.sh -k 2 -L 60 -a 0.6 -G 0 -T 500
+	BIN=$(BUILD) tools/compare_phases.sh -k 2 -L 60 -a 0.6 -G 0.05 -T 500
+	BIN=$(BUILD) tools/compare_phases.sh -k 2 -L 60 -a 1 -i 5 -p 0.3 -I 100:1 -T 500
+	BIN=$(BUILD) tools/compare_phases.sh -k 2 -A -L 60 -N 40 -T 500 -w 100
+	@echo "make check-tache7 ($(MODE)) : OK"
+
+# Temps de parcours de l'ambulance (CSV sur la sortie standard).
+$(BUILD)/mesure_ambulance: $(BUILD)/mesure_ambulance.o $(LIB_OBJS)
+	$(LINK) $^ $(LDLIBS) -o $@
+
+mesure-ambulance: $(BUILD)/mesure_ambulance
+	$(BUILD)/mesure_ambulance
 
 # Raccourcis : exécutables dans build/debug et build/verifs.
 debug verifs:

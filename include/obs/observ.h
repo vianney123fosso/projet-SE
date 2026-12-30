@@ -18,6 +18,7 @@
 #define OBS_VERSION 2
 
 enum { OBS_LAST = 1 };                          /* drapeau du marqueur de fin */
+enum { OBS_VEH_AMBULANCE = 2, OBS_VEH_YIELDING = 4 };   /* drapeaux d'un véhicule */
 enum {                                          /* causes de fin */
     OBS_END_NONE = 0,
     OBS_END_NORMAL = 1,

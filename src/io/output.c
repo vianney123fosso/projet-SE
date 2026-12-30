@@ -13,10 +13,15 @@
 static void write_header(FILE *f, const Params *params) {
     static const char *const start_names[] = {"vide", "pleine", "aleatoire", "bouchon"};
     fprintf(f, "# tache 2 ; L=%d v_max=%d p=%.15g alpha=%.15g v_inj=%d Q_max=%d T=%ld graine=%" PRIu64
-               " ; anneau=%d depart=%s N=%d T0=%ld\n",
+               " ; anneau=%d depart=%s N=%d T0=%ld",
             params->road_length, params->v_max, params->p, params->alpha, params->v_inj,
             params->queue_max, params->steps, params->seed, params->ring ? 1 : 0,
             start_names[params->start], params->initial_count, params->warmup);
+    if (params->lanes > 1) {
+        fprintf(f, " ; voies=%d gamma=%.15g injection=%ld:%d priorite=%d", params->lanes,
+                params->gamma, params->inject_t, params->inject_lane, params->priority ? 1 : 0);
+    }
+    fprintf(f, "\n");
 }
 
 static FILE *open_in(const char *dir, const char *name) {
@@ -46,7 +51,7 @@ int output_open(Output *out, const char *dir, const Params *params) {
     }
 
     write_header(out->trace, params);
-    fprintf(out->trace, "t,id,x,v\n");
+    fprintf(out->trace, params->lanes > 1 ? "t,id,x,v,lane\n" : "t,id,x,v\n");
     write_header(out->counters, params);
     fprintf(out->counters, "t,arrivees,entrees,sorties,perdues,file,sur_route,passages\n");
     return 0;
@@ -69,7 +74,7 @@ void output_write(Output *out, const State *state) {
     /* Tri par id dans chaque pas (§7) : l'ordre des emplacements n'est pas celui des id. */
     const Vehicle *active[ROAD_LENGTH_MAX];
     int count = 0;
-    for (int i = 0; i < state->params->road_length; i++) {
+    for (int i = 0; i < params_cells(state->params); i++) {
         if (state->vehicles[i].active) {
             active[count++] = &state->vehicles[i];
         }
@@ -77,10 +82,18 @@ void output_write(Output *out, const State *state) {
     qsort(active, (size_t)count, sizeof active[0], compare_by_id);
 
     for (int k = 0; k < count; k++) {
-        fprintf(out->trace, "%ld,%ld,%d,%d\n", state->t, active[k]->id, active[k]->x, active[k]->v);
+        if (state->params->lanes > 1) {
+            int length = state->params->road_length;
+            fprintf(out->trace, "%ld,%ld,%d,%d,%d\n", state->t, active[k]->id, active[k]->x % length,
+                    active[k]->v, active[k]->x / length);
+        } else {
+            fprintf(out->trace, "%ld,%ld,%d,%d\n", state->t, active[k]->id, active[k]->x,
+                    active[k]->v);
+        }
     }
     fprintf(out->counters, "%ld,%ld,%ld,%ld,%ld,%d,%d,%ld\n", state->t, state->arrivals,
-            state->entries, state->exits, state->lost, state->queue, count, state->passages);
+            state->entries, state->exits, state->lost, state_queue_total(state), count,
+            state->passages);
 }
 
 int output_close(Output *out) {

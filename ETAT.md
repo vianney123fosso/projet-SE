@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-29
+Dernière mise à jour : 2026-12-30
 
 ## Où on en est
 
@@ -103,6 +103,14 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
   racine dans `docs/archives/`.
 
 ## En cours
+
+Tâche 7 (branche `tache-07`, non commitée) : route à deux voies (`-k 2`), ambulance (`-G`, `-I`,
+`-P`), cession, retour, arbitrage `src/se/conflit.c`, `make check-tache7`,
+`make mesure-ambulance` (résultats dans `donnees/mesure_ambulance.csv`, L et α provisoires).
+À valider par Vianney : changement de voie seulement si la case voisine est libre ; un véhicule de
+l'autre voie peut dépasser dans le même pas la case d'arrivée d'un changement (exclusion
+respectée) ; « dépassé » = ambulance strictement devant ; p = 0,2 et γ = 0,02 par défaut en
+`-k 2` seulement. `docs/journal_rapport.md`, cité par la fiche, n'existe pas.
 
 Tâche 6 (branche `tache-06`, non commitée) : code à la racine, graphe de cellules,
 `OBS_VERSION = 2`. `make check` dans les trois modes, CSV identiques à la phase 1, `make visu`.
