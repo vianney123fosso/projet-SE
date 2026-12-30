@@ -50,7 +50,7 @@ static const char *state_text(SimState state) {
 
 int main(int argc, char **argv) {
     Source source;
-    if (argc != 5 || source_attach(&source, atoi(argv[2])) != 0) {
+    if (argc < 5 || source_attach(&source, atoi(argv[2])) != 0) {
         fail("rattachement");
     }
     char path[4096];

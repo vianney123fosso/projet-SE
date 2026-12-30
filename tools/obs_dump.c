@@ -5,6 +5,7 @@
  */
 #define _POSIX_C_SOURCE 200809L /* nanosleep avec -std=c11 */
 
+#include "obs/cmdbus.h"
 #include "obs/obsbus.h"
 #include <errno.h>
 #include <inttypes.h>
@@ -24,6 +25,8 @@ typedef struct {
     bool slow;           /* --lent : 50 ms après chaque observation */
     long pause_after;    /* --pause-apres N : cesse de consommer, surveille le parent */
     long quit_after;     /* --quitter-apres N : se termine, code 0 */
+    long stop_after;     /* --arret-apres N : envoie CMD_STOP sur --cmd-fd */
+    long cmd_fd;
 } TestOptions;
 
 static const char *cause_name(int cause) {
@@ -34,6 +37,9 @@ static const char *cause_name(int cause) {
     default: return "inconnue";
     }
 }
+
+/* --reglages : ajoute les réglages en vigueur à chaque ligne. */
+static bool show_settings = false;
 
 /* model_only : champs du modèle seulement, identiques pour sim et sim_proc (D28). */
 static void print_observation(const Observation *obs, bool model_only, int lanes,
@@ -56,6 +62,10 @@ static void print_observation(const Observation *obs, bool model_only, int lanes
         if (branches > 0) {
             printf(">%" PRId32, car->dest);
         }
+    }
+    if (show_settings) {
+        printf(" ; alpha=%g p=%g gamma=%g q_max=%d interrupteurs=%d", obs->alpha, obs->p,
+               obs->gamma, (int)obs->queue_max, (int)obs->switches);
     }
     printf("\n");
 }
@@ -138,6 +148,9 @@ static int follow(int fd, const char *dir, const TestOptions *options) {
         switch (event) {
         case TAP_OBSERVATION:
             obs_writer_put(&writer, &obs);
+            if (tap.read == options->stop_after && !cmd_send((int)options->cmd_fd, CMD_STOP, 0)) {
+                fprintf(stderr, "commande d'arrêt non envoyée\n");
+            }
             if (options->slow) {
                 sleep_ms(50);
             }
@@ -163,9 +176,9 @@ static int follow(int fd, const char *dir, const TestOptions *options) {
 
 static int usage(const char *program) {
     fprintf(stderr,
-            "usage : %s [--modele] fichier.obs\n"
+            "usage : %s [--modele] [--reglages] fichier.obs\n"
             "        %s --fd N --dossier D   (lancé par sim ou sim_proc, option -g)\n"
-            "        options de test : --lent, --pause-apres N, --quitter-apres N\n",
+            "        options de test : --lent, --pause-apres N, --quitter-apres N, --arret-apres N\n",
             program, program);
     return 1;
 }
@@ -183,18 +196,25 @@ int main(int argc, char **argv) {
     const char *path = NULL;
     const char *dir = NULL;
     long fd = -1;
-    TestOptions options = {.slow = false, .pause_after = -1, .quit_after = -1};
+    TestOptions options = {.slow = false, .pause_after = -1, .quit_after = -1,
+                           .stop_after = -1, .cmd_fd = -1};
 
     for (int i = 1; i < argc; i++) {
         long *count = NULL;
         if (strcmp(argv[i], "--modele") == 0) {
             model_only = true;
+        } else if (strcmp(argv[i], "--reglages") == 0) {
+            show_settings = true;
         } else if (strcmp(argv[i], "--lent") == 0) {
             options.slow = true;
         } else if (strcmp(argv[i], "--fd") == 0) {
             count = &fd;
         } else if (strcmp(argv[i], "--pause-apres") == 0) {
             count = &options.pause_after;
+        } else if (strcmp(argv[i], "--cmd-fd") == 0) {
+            count = &options.cmd_fd;
+        } else if (strcmp(argv[i], "--arret-apres") == 0) {
+            count = &options.stop_after;
         } else if (strcmp(argv[i], "--quitter-apres") == 0) {
             count = &options.quit_after;
         } else if (strcmp(argv[i], "--dossier") == 0 && i + 1 < argc) {

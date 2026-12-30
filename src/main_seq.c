@@ -31,6 +31,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    out.summary = params.steps == 0 && options.consumer != NULL && !options.full_trace;
+
     State state;
     state_init(&state, &params);
     state_start(&state);
@@ -38,7 +40,10 @@ int main(int argc, char **argv) {
     render_line(&state);
     output_write(&out, &state);
     feed_publish(&feed, &state, 0);
-    while (state.t < params.steps && interrupt_count == 0) {
+    while ((params.steps == 0 || state.t < params.steps) && interrupt_count == 0) {
+        if (!feed_step_begin(&feed, &params, state.t, out.counters)) {
+            break;
+        }
         sim_step(&state);
         render_line(&state);
         output_write(&out, &state);
@@ -51,6 +56,7 @@ int main(int argc, char **argv) {
     }
     int cause = interrupt_count > 0 ? OBS_END_INTERRUPTED : OBS_END_NORMAL;
     /* Les CSV d'abord : complets même si la fenêtre d'affichage reste ouverte longtemps. */
+    output_finish(&out, &state);
     int status = output_close(&out) == 0 ? 0 : 1;
     if (feed_close(&feed, cause) != 0) {
         status = 1;

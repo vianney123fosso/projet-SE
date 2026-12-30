@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dashboard.h"
 #include <unistd.h>
 
 /* G3, G4 : modules de visu sans bibliothèque graphique (source, chronologie, mise en page). */
@@ -247,6 +248,28 @@ static void test_layout(void) {
     }
 }
 
+/* Mesures et réglages du tableau de bord (tâche 9), sur V5 relu. */
+static void test_dashboard(void) {
+    record_v5(".", "test_dashboard.obs", OBS_END_NORMAL);
+    Source source;
+    CHECK(source_load(&source, "./test_dashboard.obs") == SOURCE_COMPLETE, "relecture");
+    Metrics m;
+    metrics_at(&source, source.count - 1, &m);
+    CHECK(m.occupancy > 0 && m.occupancy <= 1 && m.speed >= 0 && m.exit_rate >= 0, "mesures");
+    Controls controls = {0};
+    Observation obs;
+    source_get(&source, 0, &obs);
+    CHECK(!source_send(&source, CMD_SET_P, 0.5), "relecture : aucune commande");
+    controls_change(&controls, &source, &obs, CMD_SET_P, 1);
+    CHECK(!controls.pending[CMD_SET_P] && controls_value(&controls, &obs, CMD_SET_P) == obs.p,
+          "relecture : valeur inchangée");
+    CHECK(controls_next(&source.topo, CMD_SET_ALPHA, 0.98, 1) == 1.0, "α borné");
+    CHECK(controls_next(&source.topo, CMD_SET_QMAX, 0, -1) == 0.0, "Q_max borné");
+    CHECK(!controls_available(&source.topo, CMD_SET_RING_PRIORITY), "route sans interrupteur");
+    source_free(&source);
+    remove("./test_dashboard.obs");
+}
+
 /* Avec un argument : enregistre seulement V5 dans ce fichier, pour le contrôle visuel. */
 int main(int argc, char **argv) {
     if (argc == 2) {
@@ -257,5 +280,6 @@ int main(int argc, char **argv) {
     test_timeline();
     test_timeline_live();
     test_layout();
+    test_dashboard();
     return check_report("test_visu (G3, G4)");
 }

@@ -12,10 +12,13 @@
 typedef struct {
     FILE *trace;
     FILE *counters;
+    bool summary;    /* -T 0 avec -g : seule la ligne finale des compteurs est écrite */
 } Output;
 
 int output_open(Output *out, const char *dir, const Params *params);
 void output_write(Output *out, const State *state);
+/* En mode résumé, écrit la ligne finale ; sinon sans effet. */
+void output_finish(Output *out, const State *state);
 int output_close(Output *out);
 
 #endif /* IO_OUTPUT_H */

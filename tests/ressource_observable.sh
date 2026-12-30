@@ -96,16 +96,20 @@ csv_sans_g() {
         echec "CSV différents d'une exécution sans -g"
 }
 
-# Le consommateur <pid> n'a que 0, 1, 2 et direct.obs (B16). Un descripteur que ce script a
+# Le consommateur <pid> n'a que 0, 1, 2, direct.obs (B16) et le tube de commande (--cmd-fd, dont
+# il tient l'écriture seule). Un descripteur que ce script a
 # lui-même reçu (make -j, terminal) ne vient pas de la simulation : il n'est pas compté.
 descripteurs() {
-    local fd n cible vus=0
+    local fd n cible vus=0 cmd
+    cmd=$(tr '\0' '\n' < "/proc/$1/cmdline" | sed -n '/^--cmd-fd$/{n;p;}')
     for fd in "/proc/$1/fd/"*; do
         n=${fd##*/}
         cible=$(readlink "$fd") || continue
         vus=$((vus + 1))
         [ "$n" -le 2 ] || [ "$cible" = "$tmp/direct.obs" ] ||
             [ "$cible" = "$(readlink "/proc/$$/fd/$n")" ] ||
+            { [ "$n" = "$cmd" ] && [[ $cible == pipe:* ]] &&
+              grep -q '^flags:.*1$' "/proc/$1/fdinfo/$n"; } ||
             echec "le consommateur hérite de $cible (descripteur $n)"
     done
     [ "$vus" -gt 0 ] || echec "descripteurs du consommateur illisibles"

@@ -153,6 +153,18 @@ static void test_v5(void) {
     }
 }
 
+static void test_settings(void) {
+    Params params;
+    params_default(&params);
+    State state;
+    state_init(&state, &params);
+    static Observation obs;
+    obs_build(&obs, &state, 0);
+    CHECK(obs.alpha == params.alpha && obs.p == 0.0 && obs.queue_max == params.queue_max &&
+              obs.switches == 0, "réglages dans l'observation");
+    state_free(&state);
+}
+
 /* Écrit les size octets de bytes, attend ce code et ce message de obs_dump. */
 static void expect(const char *what, const unsigned char *bytes, size_t size, int code,
                    const char *message) {
@@ -219,6 +231,7 @@ int main(int argc, char **argv) {
           "taille du fichier V5 : %zu", size);
     test_round_trip(observations);
     test_v5();
+    test_settings();
     test_bad_files(bytes, size);
 
     unlink(in_tmp("v5.obs"));

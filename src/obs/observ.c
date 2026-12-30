@@ -1,4 +1,4 @@
-/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 2).
+/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 3).
  * Décisions : D35, D40.
  * Invariants : structures mises à zéro avant remplissage, aucun padding caché.
  * Fonctions clés : topology_build, obs_build, obs_writer_*, obs_reader_*.
@@ -62,6 +62,14 @@ void obs_build(Observation *obs, const State *state, int processes) {
     obs->passages = state->passages;
     obs->queue = state_queue_total(state);
     obs->processes = processes;
+    const Params *params = state->params;
+    obs->alpha = params->alpha;
+    obs->p = params->p;
+    obs->gamma = params->gamma;
+    obs->queue_max = params->queue_max;
+    obs->switches = (params->ring_priority ? OBS_SW_RING_PRIORITY : 0) |
+                    (params->exit_lap ? OBS_SW_EXIT_LAP : 0) |
+                    (params->fold_lap ? OBS_SW_FOLD_LAP : 0);
 
     int count = 0;
     for (int i = 0; i < params_cells(state->params); i++) {

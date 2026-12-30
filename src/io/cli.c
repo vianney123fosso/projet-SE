@@ -33,7 +33,11 @@ static void usage(const char *prog) {
             "  --giratoire : anneau à 2 voies, 4 branches ; -a et -q par branche et par file,\n"
             "     -q <= 64 ; sans -L, -k, -c, -N, -A, -G, -I, -P. Défaut p = 0.2.\n"
             "     --priorite-anneau 0|1 ; --sortie attente|tour ; --rabattement 0|1\n"
-            "     --temoin : protections coupées (défaut : 0, attente, 0)\n",
+            "     --temoin : protections coupées (défaut : 0, attente, 0)\n"
+            "     (--sortie tour_de_plus : alias de tour)\n"
+            "     -a : une arrivée au plus par branche et par pas ; -q : borne par file\n"
+            "  -T 0 : sans limite de pas (Ctrl-C, fermeture de l'affichage ou commande d'arrêt) ;\n"
+            "     avec -g, les CSV ne gardent que la ligne finale, sauf --trace\n",
             prog);
 }
 
@@ -135,13 +139,14 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     options->dir = "donnees";
     options->record = NULL;
     options->consumer = NULL;
+    options->full_trace = false;
 
     bool seen_flow = false;      /* -a, -i ou -q donnés : refusés en anneau */
     bool seen_start = false;
     bool seen_count = false;
     bool seen_p = false, seen_gamma = false, seen_two = false;
     bool seen_size = false, seen_switch = false, seen_witness = false;
-    enum { OPT_GIR = 256, OPT_PRIORITY, OPT_EXIT, OPT_FOLD, OPT_WITNESS };
+    enum { OPT_GIR = 256, OPT_PRIORITY, OPT_EXIT, OPT_FOLD, OPT_WITNESS, OPT_TRACE };
     static const struct option long_options[] = {{"voies", required_argument, NULL, 'k'},
                                                  {"giratoire", no_argument, NULL, OPT_GIR},
                                                  {"priorite-anneau", required_argument, NULL,
@@ -149,6 +154,7 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
                                                  {"sortie", required_argument, NULL, OPT_EXIT},
                                                  {"rabattement", required_argument, NULL, OPT_FOLD},
                                                  {"temoin", no_argument, NULL, OPT_WITNESS},
+                                                 {"trace", no_argument, NULL, OPT_TRACE},
                                                  {NULL, 0, NULL, 0}};
     int opt;
     while ((opt = getopt_long(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:r:g:hk:G:I:P:", long_options,
@@ -163,6 +169,7 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
             seen_size = true;
         }
         switch (opt) {
+        case OPT_TRACE: options->full_trace = true; break;
         case OPT_GIR: params->giratoire = true; break;
         case OPT_PRIORITY:
         case OPT_FOLD: {
@@ -175,7 +182,7 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
         case OPT_EXIT:
             require(strcmp(optarg, "attente") == 0 || strcmp(optarg, "tour") == 0 ||
                         strcmp(optarg, "tour_de_plus") == 0,
-                    "--sortie attend attente ou tour_de_plus");
+                    "--sortie attend attente ou tour");
             params->exit_lap = optarg[0] == 't';
             seen_switch = true;
             break;
@@ -252,5 +259,5 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     require(params->inject_lane < params->lanes, "voie de -I hors de la route");
     require(params->initial_count >= 0 && params->initial_count <= params_cells(params),
             "-N doit être entre 0 et k * L");
-    require(params->warmup >= 0 && params->warmup <= params->steps, "-w doit être entre 0 et T");
+    require(params->warmup >= 0 && (params->steps == 0 || params->warmup <= params->steps), "-w doit être entre 0 et T");
 }

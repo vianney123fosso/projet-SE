@@ -35,6 +35,7 @@ dans `ETAT.md` les P1 ouverts.
 | B19 | P3 | Relecture : captures dans `../donnees/captures`, quel que soit l'emplacement du fichier `.obs` et le dossier courant | `visu/main.c` | captures dans `<dossier du .obs>/captures`, comme en direct | corrigé (`efa5d24`) |
 | B20 | P3 | Le message « capture enregistrée » reste affiché 4 s même si t a changé | `visu/main.c` | l'effacer quand t change | corrigé (`f12bdb4`) |
 | B21 | P3 | Fichiers de travail à la racine du dépôt | racine, `docs/archives/` | y déplacer `PROMPT_*`, `SUIVI_*`, `CONSIGNES_*`, `DECISIONS_A_PRENDRE.md`, `reponses.md`, `REVUE_CODE_*` ; mettre à jour les renvois | corrigé (`c6fe795`) |
+| B22 | P3 | Signalé en tâche 9 : « sorties = 256 » figé au giratoire témoin (`-a 0.7 -q 20 -s 1`). Sans affichage, pas reproduit (245 sorties à t = 256, 500 à t = 500). Cause du blocage observé : la voie intérieure se remplit (40/40) sans aucun véhicule dans son dernier tronçon, cycle pur (R69), sans la garde G2 non implémentée ; les files gauches saturent | `src/modele/giratoire.c` | comportement du modèle, pas un défaut du code | abandonné (modèle) |
 
 B1 à B8 viennent de la revue du 12/12 ; B9 à B11 ont été relevés pendant T1 à T4 ;
 B12 à B15 pendant la préparation et les étapes 1 à 4 de la tâche 5 ; B16 à B21 viennent de la

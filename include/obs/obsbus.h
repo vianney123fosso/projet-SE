@@ -29,9 +29,15 @@ typedef struct {
 typedef struct {
     ObsShared *shared;
     pid_t pid;           /* consommateur ; 0 s'il est terminé et récupéré */
+    bool stop_on_close;  /* -T 0 : la fermeture de l'affichage arrête la simulation */
 } ObsBus;
 
-int bus_launch(ObsBus *bus, const ObsTopology *topo, const char *program, const char *dir);
+int bus_launch(ObsBus *bus, const ObsTopology *topo, const char *program, const char *dir,
+               int cmd_fd);
+/* Faux dès que le consommateur est terminé (et récupéré). */
+bool bus_alive(ObsBus *bus);
+/* Observations publiées et pas encore lues. */
+int bus_lead(const ObsBus *bus);
 void bus_publish(ObsBus *bus, const Observation *obs);
 void bus_close(ObsBus *bus, int cause);
 

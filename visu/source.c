@@ -39,6 +39,7 @@ static void append(Source *source, const Observation *obs) {
 int source_load(Source *source, const char *path) {
     assert(source != NULL && path != NULL);
     memset(source, 0, sizeof *source);
+    source->cmd_fd = -1;
 
     ObsReader reader;
     Observation obs;
@@ -70,6 +71,7 @@ int source_load(Source *source, const char *path) {
 int source_attach(Source *source, int fd) {
     assert(source != NULL);
     memset(source, 0, sizeof *source);
+    source->cmd_fd = -1;
     if (tap_attach(&source->tap, fd) != 0) {
         return -1;
     }
@@ -157,6 +159,21 @@ void source_get(const Source *source, long index, Observation *obs) {
     memset(obs, 0, sizeof *obs);
     memcpy(obs, start, OBS_HEADER_SIZE);
     memcpy(obs->vehicles, start + OBS_HEADER_SIZE, (size_t)obs->count * sizeof obs->vehicles[0]);
+}
+
+const Observation *source_peek(const Source *source, long index) {
+    assert(source != NULL && index >= source->first && index < source->count);
+    if (source->live) {
+        return &source->history[index % SOURCE_HISTORY];
+    }
+    /* Chaque enregistrement compact commence à un multiple de 8. */
+    return (const Observation *)(const void *)(source->bytes + source->offsets[index]);
+}
+
+bool source_send(Source *source, int type, double value) {
+    assert(source != NULL);
+    return source->live && !source->ended && source->cmd_fd >= 0 &&
+           cmd_send(source->cmd_fd, type, value);
 }
 
 void source_free(Source *source) {

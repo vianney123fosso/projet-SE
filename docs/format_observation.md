@@ -1,4 +1,4 @@
-# Format des observations, version 2
+# Format des observations, version 3
 
 Décision D35. Structures et tailles : `include/obs/observ.h`. Le même
 format sert en mémoire (tampon partagé) et dans les fichiers `.obs` (option `-r`).
@@ -14,7 +14,7 @@ Règles :
 | Champ | Type | Sens |
 |---|---|---|
 | `magic` | `uint32` | `0x3153424F`, « OBS1 » en mémoire |
-| `version` | `uint32` | 2 |
+| `version` | `uint32` | 3 |
 | `cell_count` | `int32` | nombre de cellules `L`, de 1 à `MAX_CELLS` = 1024 |
 | `v_max` | `int32` | vitesse maximale |
 | `ring` | `int32` | 1 pour l'anneau, 0 pour la route |
@@ -38,7 +38,7 @@ Une cellule (`ObsCell`, 32 octets) :
 
 Les coordonnées sont en unités de cellule. Elles ne servent qu'au dessin.
 
-## Observation (`Observation`, en-tête de 72 octets, puis les véhicules)
+## Observation (`Observation`, en-tête de 104 octets, puis les véhicules)
 
 | Champ | Type | Sens |
 |---|---|---|
@@ -50,6 +50,9 @@ Les coordonnées sont en unités de cellule. Elles ne servent qu'au dessin.
 | `flags` | `int32` | 0 ; `OBS_LAST` (1) dans le marqueur de fin |
 | `count` | `int32` | véhicules décrits |
 | `end_cause` | `int32` | 0 ; cause de fin dans le marqueur |
+| `alpha`, `p`, `gamma` | `double` × 3 | réglages en vigueur (tâche 9) |
+| `queue_max` | `int32` | borne de la file |
+| `switches` | `int32` | giratoire : 1 priorité à l'anneau, 2 sortie « tour », 4 rabattement « tour » ; 0 au témoin |
 | `vehicles[count]` | `count` × 32 octets | `id` (`int64`), puis `cell`, `v`, `lane`, `dest`, `wait_steps`, `flags` (`int32`), par `id` croissant ; `lane` = 0, `dest` = −1, les deux derniers à 0 |
 
 `processes` est le seul champ qui diffère entre `sim` et `sim_proc` pour les mêmes paramètres
@@ -57,7 +60,7 @@ et la même graine (D28).
 
 ## Marqueur de fin
 
-Un en-tête de 72 octets, sans véhicule : `flags = OBS_LAST`, `count = 0`, `t` = dernier t publié
+Un en-tête de 104 octets, sans véhicule : `flags = OBS_LAST`, `count = 0`, `t` = dernier t publié
 (−1 si aucun), `end_cause` = 1 (fin normale), 2 (interruption) ou 3 (panne) ; les autres champs
 sont à 0. Après une panne, l'état du pas en cours n'est pas publié (D36).
 
@@ -72,7 +75,7 @@ sont à 0. Après une panne, l'état du pas en cours n'est pas publié (D36).
 
 ```
 ./sim_proc -T 100 -r essai.obs
-./obs_dump essai.obs             # --modele : sans le champ processes
+./obs_dump essai.obs             # --modele : sans le champ processes ; --reglages : réglages
 ```
 
 Une ligne par observation ; chaque véhicule est écrit `id:cellule:vitesse`.
@@ -113,9 +116,15 @@ ouverts par le parent (`trace.csv`, `compteurs.csv` et `-r`) portent `FD_CLOEXEC
 Le consommateur est compilé avec la même valeur de `OBS_SLOTS` ; `tap_attach` refuse un segment
 dont la taille ne correspond pas.
 
-**Lancement.** `programme --fd N --dossier D`, par `fork` + `exec`, avant les véhicules. Le parent
+**Lancement.** `programme --fd N --dossier D --cmd-fd M` (M : écriture du tube de commande, ci-dessous), par `fork` + `exec`, avant les véhicules. Le parent
 ferme ensuite le descripteur et le segment est marqué `MADV_DONTFORK` : les véhicules n'y ont pas
 accès. Un échec d'`exec` revient au parent par un tube `O_CLOEXEC` : erreur, code 1.
+
+**Commandes** (affichage → parent, `include/obs/cmdbus.h`). Tube `O_NONBLOCK` ; messages `CmdMsg`
+de 16 octets (`type`, `pad`, `value` en `double`) : α, p, γ, Q_max, les trois interrupteurs, arrêt.
+Le parent seul les lit, en début de pas, borne les valeurs et les note dans `compteurs.csv`
+(`# commande t=…`). En mode continu (`-T 0`) il n'avance que si moins de `LIVE_LEAD` = 2
+observations sont en attente.
 
 **Producteur** (le parent), pour chaque observation :
 1. attendre `empty`, par tranches de 100 ms ; à chaque tranche, abandonner si Ctrl-C a été reçu,

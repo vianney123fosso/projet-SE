@@ -40,6 +40,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    out.summary = params.steps == 0 && options.consumer != NULL && !options.full_trace;
+
     int status = 0;
     if (proc_start(shared) != 0) {
         fprintf(stderr, "erreur : configuration de départ incomplète (fork)\n");
@@ -49,7 +51,12 @@ int main(int argc, char **argv) {
         output_write(&out, &shared->state);
         feed_publish(&feed, &shared->state, shared->alive);
     }
-    while (status == 0 && shared->state.t < params.steps && interrupt_count == 0) {
+    while (status == 0 && (params.steps == 0 || shared->state.t < params.steps) &&
+           interrupt_count == 0) {
+        /* Entre deux pas, les véhicules attendent : le parent peut changer les réglages. */
+        if (!feed_step_begin(&feed, &shared->params, shared->state.t, out.counters)) {
+            break;
+        }
         if (proc_step(shared) != 0) {
             status = 1;
             break;
@@ -74,6 +81,7 @@ int main(int argc, char **argv) {
         cause = OBS_END_FAULT;
         status = 1;
     }
+    output_finish(&out, &shared->state);
     if (output_close(&out) != 0) {
         status = 1;
     }

@@ -6,6 +6,7 @@
 #ifndef SOURCE_H
 #define SOURCE_H
 
+#include "obs/cmdbus.h"
 #include "obs/obsbus.h"
 
 /* Source d'observations de visu : un fichier .obs lu en entier au départ (G3), ou la ressource
@@ -45,6 +46,7 @@ typedef struct {
     bool live;
     bool ended;              /* marqueur lu, ou parent disparu et tampon vide */
     bool stop_sent;
+    int cmd_fd;              /* écriture des commandes (--cmd-fd), -1 sinon */
     ObsTap tap;
     Observation *history;    /* SOURCE_HISTORY places ; indice i en i mod SOURCE_HISTORY */
 } Source;
@@ -66,6 +68,11 @@ void source_stop(Source *source);
 
 /* Observation d'indice index, first ≤ index < count. */
 void source_get(const Source *source, long index, Observation *obs);
+/* Même observation sans copie, pour les mesures : en-tête et vehicles[0..count) valides
+   seulement, jusqu'au prochain source_pull. */
+const Observation *source_peek(const Source *source, long index);
+/* Direct : envoie une commande au parent. Faux sans canal, après la fin, ou tube plein. */
+bool source_send(Source *source, int type, double value);
 void source_free(Source *source);
 
 #endif /* SOURCE_H */

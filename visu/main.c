@@ -19,7 +19,8 @@
 
 /* Deux usages :
    - visu fichier.obs : relecture d'un enregistrement (G3) ;
-   - visu --fd N --dossier D : consommateur de la ressource observable, lancé par -g (G4).
+   - visu --fd N --dossier D [--cmd-fd M] : consommateur de la ressource observable, lancé
+     par -g (G4) ; M : canal de commande vers le parent (tâche 9).
    Codes de retour : 0 à la fermeture de la fenêtre, 1 si le fichier ou le segment est invalide
    ou la fenêtre impossible à ouvrir, 2 si le fichier est coupé avant toute donnée. */
 
@@ -128,10 +129,10 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
         fprintf(stderr, "erreur : impossible d'ouvrir une fenêtre\n");
         return 1;
     }
-    SetWindowMinSize(1000, 480);
+    SetWindowMinSize(1100, 660);
     SetTargetFPS(60);
     if (source->topo.branches > 0) {
-        SetWindowSize(1200, 950);   /* quatre branches : il faut de la hauteur */
+        SetWindowSize(1360, 950);   /* quatre branches et tableau de bord */
     }
     draw_open();
 
@@ -142,6 +143,9 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
     } else {
         timeline_init(&timeline, source->count);
     }
+    bool dashboard = true, graphs = false;
+    Controls controls = {0};
+    static Observation latest;
     char message[640] = "";
     double message_end = 0.0, work = 0.0;
     int64_t shown_t = -1;   /* t de l'image précédente */
@@ -149,10 +153,16 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
     while (!WindowShouldClose()) {
         double start = GetTime();
         handle_keys(&timeline);
+        if (IsKeyPressed(KEY_D)) {
+            dashboard = !dashboard;
+        }
+        if (IsKeyPressed(KEY_H)) {
+            graphs = !graphs;
+        }
         timeline_advance(&timeline, GetFrameTime());
         Panel panel = {0};
         if (source->live) {
-            if (draw_stop_clicked()) {
+            if (dashboard && draw_stop_clicked()) {
                 source_stop(source);
             }
             consume(source, &timeline);
@@ -173,6 +183,8 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
                 shown_t = obs.t;
                 message_end = 0.0;   /* le message de capture concernait l'ancien t (B20) */
             }
+            /* Les réglages se lisent sur la plus récente, pas sur celle qu'on revoit. */
+            source_get(source, source->count - 1, &latest);
         }
 
         bool capturing = IsKeyPressed(KEY_F12);
@@ -182,6 +194,11 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
         View view = {
             .topo = &source->topo,
             .obs = source->count > 0 ? &obs : NULL,
+            .latest = source->count > 0 ? &latest : NULL,
+            .source = source,
+            .controls = &controls,
+            .dashboard = dashboard,
+            .graphs = graphs,
             .timeline = &timeline,
             .panel = source->live ? &panel : NULL,
             .title = title,
@@ -193,7 +210,14 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
             .work_ms = 1000.0 * work,
         };
         BeginDrawing();
-        draw_view(&view);
+        Action action = draw_view(&view);
+        if (action.type == ACTION_DASHBOARD) {
+            dashboard = !dashboard;
+        } else if (action.type == ACTION_GRAPHS) {
+            graphs = !graphs;
+        } else if (action.type != 0 && source->count > 0) {
+            controls_change(&controls, source, &latest, action.type, action.direction);
+        }
         if (capturing) {
             capture(capture_dir, capture_name, source->count > 0 ? obs.t : 0, message, sizeof message);
             message_end = start + MESSAGE_SECONDS;
@@ -232,11 +256,12 @@ static int replay(const char *path) {
     return status;
 }
 
-static int follow(int fd, const char *dir) {
+static int follow(int fd, const char *dir, int cmd_fd) {
     Source source;
     if (source_attach(&source, fd) != 0) {
         return 1;
     }
+    source.cmd_fd = cmd_fd;
     char captures[4096];
     int length = snprintf(captures, sizeof captures, "%s/captures", dir);
     if (length < 0 || (size_t)length >= sizeof captures) {
@@ -249,21 +274,27 @@ static int follow(int fd, const char *dir) {
     return status;
 }
 
+/* Descripteur donné par le parent, ou -1. */
+static int parse_fd(const char *text) {
+    char *end;
+    errno = 0;
+    long fd = strtol(text, &end, 10);
+    return errno == 0 && end != text && *end == '\0' && fd >= 0 && fd <= INT_MAX ? (int)fd : -1;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && argv[1][0] != '-') {
         return replay(argv[1]);
     }
-    if (argc == 5 && strcmp(argv[1], "--fd") == 0 && strcmp(argv[3], "--dossier") == 0) {
-        char *end;
-        errno = 0;
-        long fd = strtol(argv[2], &end, 10);
-        if (errno == 0 && end != argv[2] && *end == '\0' && fd >= 0 && fd <= INT_MAX) {
-            return follow((int)fd, argv[4]);
-        }
+    bool live = (argc == 5 || argc == 7) && strcmp(argv[1], "--fd") == 0 &&
+                strcmp(argv[3], "--dossier") == 0 &&
+                (argc == 5 || strcmp(argv[5], "--cmd-fd") == 0);
+    if (live && parse_fd(argv[2]) >= 0) {
+        return follow(parse_fd(argv[2]), argv[4], argc == 7 ? parse_fd(argv[6]) : -1);
     }
     fprintf(stderr,
             "usage : %s fichier.obs            (enregistré par ./sim ou ./sim_proc, option -r)\n"
-            "        %s --fd N --dossier D     (lancé par ./sim ou ./sim_proc, option -g)\n",
+            "        %s --fd N --dossier D [--cmd-fd M]   (lancé par ./sim ou ./sim_proc, -g)\n",
             argv[0], argv[0]);
     return 1;
 }

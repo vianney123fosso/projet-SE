@@ -105,10 +105,12 @@ static int create_segment(ObsBus *bus, const ObsTopology *topo) {
  *   parent avant tout fork() véhicule.
  * Paramètre clé : OBS_SLOTS (voir include/config.h)
  */
-int bus_launch(ObsBus *bus, const ObsTopology *topo, const char *program, const char *dir) {
+int bus_launch(ObsBus *bus, const ObsTopology *topo, const char *program, const char *dir,
+               int cmd_fd) {
     assert(bus != NULL && topo != NULL && program != NULL && dir != NULL);
 
     bus->pid = 0;
+    bus->stop_on_close = false;
     int fd = create_segment(bus, topo);
     if (fd < 0) {
         return -1;
@@ -134,7 +136,17 @@ int bus_launch(ObsBus *bus, const ObsTopology *topo, const char *program, const 
     }
     if (pid == 0) {
         signal(SIGINT, SIG_IGN);
-        char *const args[] = {(char *)program, "--fd", fd_text, "--dossier", (char *)dir, NULL};
+        char cmd_text[16];
+        char *args[] = {(char *)program, "--fd", fd_text, "--dossier", (char *)dir, NULL, NULL, NULL};
+        if (cmd_fd >= 0) {
+            /* Seul descripteur du tube qui traverse exec : l'écriture, pour l'affichage. */
+            snprintf(cmd_text, sizeof cmd_text, "%d", cmd_fd);
+            args[5] = "--cmd-fd";
+            args[6] = cmd_text;
+            if (fcntl(cmd_fd, F_SETFD, 0) != 0) {
+                _exit(126);
+            }
+        }
         execv(program, args);
         int error = errno;
         ssize_t sent = write(control[1], &error, sizeof error);
@@ -176,8 +188,21 @@ static bool detach_if_finished(ObsBus *bus) {
         perror("waitpid");
     }
     bus->pid = 0;
-    fprintf(stderr, "affichage terminé : la simulation continue\n");
+    fprintf(stderr, "affichage terminé : %s\n",
+            bus->stop_on_close ? "arrêt (-T 0)" : "la simulation continue");
     return true;
+}
+
+bool bus_alive(ObsBus *bus) {
+    return bus->pid != 0 && !detach_if_finished(bus);
+}
+
+int bus_lead(const ObsBus *bus) {
+    int empty = 0;
+    if (sem_getvalue(&bus->shared->empty, &empty) != 0) {
+        perror("sem_getvalue");
+    }
+    return OBS_SLOTS - empty;
 }
 
 /* [CODE CRITIQUE SE : Publication bornée producteur-consommateur — D36, D38]

@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-30 (tâche 8)
+Dernière mise à jour : 2026-12-30 (tâche 9)
 
 ## Où on en est
 
@@ -103,6 +103,13 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
   racine dans `docs/archives/`.
 
 ## En cours
+
+Tâche 9 (non commitée) : `-T 0`, commandes en direct (`--cmd-fd`, `src/obs/cmdbus.c`), observations
+version 3, tableau de bord (D) et graphes (H) dans `visu/`, `make check-tache9`, `make demo-live`,
+`make demo-route2-amb`. `make check` OK dans les trois modes. À valider par Vianney : en `-T 0` le
+parent n'a que 2 observations d'avance ; fermer la fenêtre arrête alors la simulation ; `-T 0`
+signifiait auparavant « aucun pas » ; CSV réduits à la ligne finale avec `-g` sauf `--trace`.
+Blocage du giratoire témoin : B22 (R69).
 
 Tâche 8 (non commitée) : giratoire à deux voies (`--giratoire`, `src/modele/{topo_giratoire,giratoire}.c`),
 interrupteurs `--priorite-anneau`, `--sortie`, `--rabattement`, `--temoin`, `make check-tache8`,

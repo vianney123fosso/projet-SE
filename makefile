@@ -36,17 +36,17 @@ LINK    := $(CC) $(LDFLAGS) $(MODE_LDFLAGS)
 HDRS     := $(wildcard $(INC_DIR)/*.h $(INC_DIR)/*/*.h)
 vpath %.c $(SRC_DIR) $(SRC_DIR)/modele $(SRC_DIR)/se $(SRC_DIR)/obs $(SRC_DIR)/io $(TOOL_DIR)
 LIB_OBJS := $(addprefix $(BUILD)/,sim.o graphe.o topo_route.o topo_giratoire.o giratoire.o alea.o render.o output.o \
-              proc.o interrupt.o conflit.o observ.o feed.o obsbus.o)
+              proc.o interrupt.o cmdbus.o conflit.o observ.o feed.o obsbus.o)
 PROGS    := $(addprefix $(BUILD)/,sim sim_proc obs_dump)
 TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 test_v9 test_v10 \
               test_proc test_anneau test_observ test_visu test_graphe \
-              test_conflit test_deux_voies test_giratoire)
+              test_conflit test_deux_voies test_giratoire test_cmdbus)
 
 # Scripts de make check, dans l'ordre. echecs_fork.sh reste manuel (R28).
 CHECK_SCRIPTS := tools/compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
                  tests/v14_interruption.sh tests/interruption_sim.sh \
                  tests/interruption_obs.sh tests/ressource_observable.sh \
-                 tests/source_directe.sh
+                 tests/source_directe.sh tests/continu.sh
 
 # À la racine du dépôt : liens vers build/normal, pour l'usage habituel (./sim).
 LINKS := sim sim_proc obs_dump
@@ -55,10 +55,10 @@ LINKS := sim sim_proc obs_dump
 # par make test, sans elle.
 VISU        := visu
 VISU_HDRS   := $(wildcard $(VISU)/*.h $(VISU)/render/*.h)
-VISU_LOGIC  := $(addprefix $(BUILD)/visu/,source.o timeline.o layout.o)
+VISU_LOGIC  := $(addprefix $(BUILD)/visu/,source.o timeline.o layout.o dashboard.o)
 VISU_WINDOW := $(addprefix $(BUILD)/visu/,main.o render/draw.o)
 
-.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 check-tache8 demo-tache6 demo-tache8 mesure-ambulance
+.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 check-tache8 check-tache9 demo-tache6 demo-tache8 demo-live demo-route2-amb mesure-ambulance
 
 # sim : version séquentielle (tâche 2, référence). sim_proc : un processus par véhicule (tâche 3).
 all: $(PROGS)
@@ -82,7 +82,7 @@ k1:
 	$(MAKE) --no-print-directory MODE=$(MODE) BUILD=$(K1) OBS_SLOTS=1 progs
 
 # Lecteur de fichiers .obs et consommateur de test (tâche 5), sans bibliothèque graphique.
-$(BUILD)/obs_dump: $(addprefix $(BUILD)/,obs_dump.o observ.o obsbus.o interrupt.o graphe.o topo_route.o topo_giratoire.o)
+$(BUILD)/obs_dump: $(addprefix $(BUILD)/,obs_dump.o cmdbus.o observ.o obsbus.o interrupt.o graphe.o topo_route.o topo_giratoire.o)
 	$(LINK) $^ $(LDLIBS) -o $@
 
 $(BUILD)/%.o: %.c $(HDRS) | $(BUILD)
@@ -124,7 +124,7 @@ build/raylib/police.o: $(VISU)/police/DejaVuSans.ttf $(MAKEFILE_LIST)
 # -isystem : les en-têtes de raylib ne sont pas soumis à nos avertissements.
 $(VISU_WINDOW): WINDOW_FLAGS := -isystem $(RAYLIB)
 
-$(BUILD)/visu/visu: $(VISU_WINDOW) $(VISU_LOGIC) $(addprefix $(BUILD)/,observ.o obsbus.o interrupt.o graphe.o topo_route.o topo_giratoire.o) \
+$(BUILD)/visu/visu: $(VISU_WINDOW) $(VISU_LOGIC) $(addprefix $(BUILD)/,observ.o obsbus.o cmdbus.o interrupt.o graphe.o topo_route.o topo_giratoire.o) \
                       $(RAYLIB_OBJS) build/raylib/police.o
 	$(LINK) $^ $(WINDOW_LIBS) $(LDLIBS) -o $@
 
@@ -187,15 +187,32 @@ check-tache8: $(PROGS) $(TACHE8_TESTS)
 	    BIN=$(BUILD) tools/compare_phases.sh --giratoire --temoin -a 0.3 -T 500 -s $$s && \
 	    BIN=$(BUILD) tools/compare_phases.sh --giratoire --priorite-anneau 1 -a 0.3 -T 500 -s $$s || \
 	    exit 1; done
-	BIN=$(BUILD) tools/compare_phases.sh --giratoire --priorite-anneau 1 --sortie tour_de_plus \
+	BIN=$(BUILD) tools/compare_phases.sh --giratoire --priorite-anneau 1 --sortie tour \
 	    --rabattement 1 -a 0.8 -T 1000
 	@echo "make check-tache8 ($(MODE)) : OK"
 
 # Giratoire en direct dans visu (mode normal ; fichiers CSV dans build/demo-tache8).
 demo-tache8: all visu
 	mkdir -p build/demo-tache8
-	./sim_proc --giratoire --priorite-anneau 1 --sortie tour_de_plus --rabattement 1 -a 0.2 \
+	./sim_proc --giratoire --priorite-anneau 1 --sortie tour --rabattement 1 -a 0.2 \
 	    -T 500 -o build/demo-tache8 -g visu/visu
+
+# Tâche 9 : commandes en direct, mode continu, giratoire et affichage sans fenêtre.
+TACHE9_TESTS := $(addprefix $(BUILD)/,test_cmdbus test_giratoire test_visu test_observ)
+
+check-tache9: $(PROGS) $(TACHE9_TESTS)
+	@for t in $(TACHE9_TESTS); do ./$$t || { echo "ÉCHEC : $$t" >&2; exit 1; }; done
+	BIN=$(BUILD) tests/continu.sh
+	@echo "make check-tache9 ($(MODE)) : OK"
+
+# Démonstrations continues (mode normal) : arrêt par le bouton, Ctrl-C ou fermeture de la fenêtre.
+demo-live: all visu
+	mkdir -p build/demo-live
+	./sim_proc --giratoire -T 0 -a 0.3 -o build/demo-live -g visu/visu > /dev/null
+
+demo-route2-amb: all visu
+	mkdir -p build/demo-route2
+	./sim_proc -k 2 -L 60 -a 1 -i 5 -p 0.3 -I 100:1 -T 0 -o build/demo-route2 -g visu/visu > /dev/null
 
 # Temps de parcours de l'ambulance (CSV sur la sortie standard).
 $(BUILD)/mesure_ambulance: $(BUILD)/mesure_ambulance.o $(LIB_OBJS)

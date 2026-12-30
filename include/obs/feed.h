@@ -16,9 +16,13 @@ typedef struct {
     ObsWriter writer;
     ObsBus bus;
     Observation obs;     /* observation en cours de publication */
+    int cmd_fd;          /* lecture des commandes de l'affichage, -1 sans -g */
 } Feed;
 
 int feed_open(Feed *feed, const Params *params, const Options *options);
+/* Début du pas t : applique les commandes reçues (journalisées dans log) et, en mode continu,
+   attend que l'affichage ait rattrapé. Faux : la simulation doit s'arrêter. */
+bool feed_step_begin(Feed *feed, Params *params, long t, FILE *log);
 void feed_publish(Feed *feed, const State *state, int processes);
 int feed_close(Feed *feed, int cause);
 

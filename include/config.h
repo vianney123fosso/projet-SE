@@ -50,6 +50,11 @@
 /* Borne de -q au giratoire : chaque file garde les destinations de ses véhicules en attente. */
 #define GIR_QUEUE_MAX 64
 
+/* Commandes en direct (tâche 9) : borne de Q_max hors giratoire, et avance maximale du parent sur
+   l'affichage en mode continu (-T 0), pour qu'un réglage se voie aussitôt. */
+#define CMD_QMAX_MAX 1000
+#define LIVE_LEAD 2
+
 /* Nombre maximal de voies de la route droite — option CLI -k. */
 #define MAX_LANES 2
 

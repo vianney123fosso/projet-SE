@@ -35,7 +35,8 @@ void topo_giratoire_build(Graph *g, const Params *params) {
     for (int lane = 0; lane < 2; lane++) {
         double r = lane == 0 ? RADIUS_OUTER : RADIUS_INNER;
         for (int i = 0; i < GIR_RING; i++) {
-            double theta = 2.0 * PI * i / GIR_RING;
+            /* Décalage d'une demi-cellule : sortie et entrée de part et d'autre d'un axe droit. */
+            double theta = 2.0 * PI * (i - 0.5) / GIR_RING;
             int32_t id = graph_add_cell(g, CELL_RING, lane, -1, (float)(r * cos(theta)),
                                         (float)(r * sin(theta)), (float)(theta + PI / 2.0));
             g->cells[id].next = gir_ring_cell(lane, (i + 1) % GIR_RING);
@@ -46,7 +47,7 @@ void topo_giratoire_build(Graph *g, const Params *params) {
     /* Files entrantes : à droite en roulant vers le centre, soit côté entrée de l'anneau. */
     for (int file = 0; file < GIR_FILES; file++) {
         int k = file / 2, lane = file % 2;
-        double axis = 2.0 * PI * (gir_exit_pos(k) + 0.5) / GIR_RING;
+        double axis = 2.0 * PI * gir_exit_pos(k) / GIR_RING;
         for (int i = 0; i < BRANCH_LEN_IN; i++) {
             add_branch_cell(g, CELL_ENTRY, lane, k, axis, RADIUS_OUTER + BRANCH_LEN_IN - i,
                             FILE_OFFSET[lane], axis + PI);
@@ -59,7 +60,7 @@ void topo_giratoire_build(Graph *g, const Params *params) {
     /* Files sortantes ; seule la voie extérieure de l'anneau y mène (R60). */
     for (int file = 0; file < GIR_FILES; file++) {
         int k = file / 2, lane = file % 2;
-        double axis = 2.0 * PI * (gir_exit_pos(k) + 0.5) / GIR_RING;
+        double axis = 2.0 * PI * gir_exit_pos(k) / GIR_RING;
         for (int i = 0; i < BRANCH_LEN_OUT; i++) {
             add_branch_cell(g, CELL_EXIT, lane, k, axis, RADIUS_OUTER + 1 + i, -FILE_OFFSET[lane],
                             axis);

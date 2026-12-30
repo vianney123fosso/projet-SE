@@ -6,6 +6,7 @@
 #define _DEFAULT_SOURCE /* MAP_ANONYMOUS ; inclut les interfaces POSIX 2008 */
 
 #include "se/proc.h"
+#include "obs/cmdbus.h"
 #include <assert.h>
 #include <errno.h>
 #include <signal.h>
@@ -97,6 +98,7 @@ static int spawn(Shared *shared, int slot) {
             _exit(3);
         }
         signal(SIGINT, SIG_IGN);
+        cmd_close_in_vehicle();   /* R65 : le tube de commande est au parent seul */
         vehicle_loop(shared, slot);
     }
     shared->pid[slot] = pid;

@@ -13,6 +13,7 @@ typedef struct {
     const char *dir;       /* -o : dossier des fichiers CSV */
     const char *record;    /* -r : fichier .obs, ou NULL (D35) */
     const char *consumer;  /* -g : programme d'affichage, ou NULL (D33) */
+    bool full_trace;       /* --trace : CSV complets même avec -T 0 et -g */
 } Options;
 
 void cli_parse(int argc, char **argv, Params *params, Options *options);

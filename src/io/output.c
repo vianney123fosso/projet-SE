@@ -56,6 +56,7 @@ int output_open(Output *out, const char *dir, const Params *params) {
         return -1;
     }
 
+    out->summary = false;
     write_header(out->trace, params);
     fprintf(out->trace, params->giratoire ? "t,id,cellule,v,lane,dest\n"
                         : params->lanes > 1 ? "t,id,x,v,lane\n" : "t,id,x,v\n");
@@ -70,11 +71,17 @@ static int compare_by_id(const void *a, const void *b) {
     return (va->id > vb->id) - (va->id < vb->id);
 }
 
+static void write_counters(Output *out, const State *state, int count) {
+    fprintf(out->counters, "%ld,%ld,%ld,%ld,%ld,%d,%d,%ld\n", state->t, state->arrivals,
+            state->entries, state->exits, state->lost, state_queue_total(state), count,
+            state->passages);
+}
+
 void output_write(Output *out, const State *state) {
     assert(out != NULL && state != NULL);
 
     /* D29 : les pas de mise en régime (t < T0) ne sont pas écrits. */
-    if (state->t < state->params->warmup) {
+    if (out->summary || state->t < state->params->warmup) {
         return;
     }
 
@@ -101,9 +108,14 @@ void output_write(Output *out, const State *state) {
                     active[k]->v);
         }
     }
-    fprintf(out->counters, "%ld,%ld,%ld,%ld,%ld,%d,%d,%ld\n", state->t, state->arrivals,
-            state->entries, state->exits, state->lost, state_queue_total(state), count,
-            state->passages);
+    write_counters(out, state, count);
+}
+
+void output_finish(Output *out, const State *state) {
+    assert(out != NULL && state != NULL);
+    if (out->summary) {
+        write_counters(out, state, state_active_count(state));
+    }
 }
 
 int output_close(Output *out) {

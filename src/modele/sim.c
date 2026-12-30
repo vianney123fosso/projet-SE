@@ -53,7 +53,7 @@ void params_check(const Params *params) {
     assert(params->queue_max >= 0);
     assert(params->start >= START_EMPTY && params->start <= START_JAM);
     assert(params->initial_count >= 0 && params->initial_count <= params_cells(params));
-    assert(params->warmup >= 0 && params->warmup <= params->steps);
+    assert(params->warmup >= 0 && (params->steps == 0 || params->warmup <= params->steps));
     /* D29 : pas d'arrivée en mode anneau. */
     assert(!params->ring || params->alpha == 0.0);
     assert(params->steps >= 0);
@@ -620,8 +620,8 @@ int step_end(State *state) {
                                   state->pending[0] + state->pending[1]);
     assert(state->entries + state->placed == state->exits + state_active_count(state));
 #endif
-    assert(state->queue >= 0 && state->queue <= params->queue_max);
-    assert(state->queue1 >= 0 && state->queue1 <= params->queue_max);
+    /* Pas de borne haute : Q_max peut baisser en direct, la file se vide ensuite. */
+    assert(state->queue >= 0 && state->queue1 >= 0);
 
     state->t++;
     return state->entered_count > 0 ? state->entered[0] : -1;
@@ -650,7 +650,6 @@ void entry_cancel(State *state, int slot) {
         state->queue1++;
     }
     state->entries--;
-    assert(state->queue <= state->params->queue_max);
 }
 
 void sim_step(State *state) {
