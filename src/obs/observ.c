@@ -40,7 +40,7 @@ void topology_from_graph(ObsTopology *topo, const Graph *g, const Params *params
 void topology_build(ObsTopology *topo, const Params *params) {
     assert(topo != NULL && params != NULL);
     Graph g;
-    topo_route_build(&g, params);
+    topo_build(&g, params);
     topology_from_graph(topo, &g, params);
 }
 
@@ -71,7 +71,7 @@ void obs_build(Observation *obs, const State *state, int processes) {
             obs->vehicles[count].cell = car->x;
             obs->vehicles[count].v = car->v;
             obs->vehicles[count].lane = state->graph.cells[car->x].lane;
-            obs->vehicles[count].dest = -1;
+            obs->vehicles[count].dest = car->dest;
             obs->vehicles[count].wait_steps = 0;
             obs->vehicles[count].flags =
                 (car->cls == VEH_CLASS_AMBULANCE ? OBS_VEH_AMBULANCE : 0) |

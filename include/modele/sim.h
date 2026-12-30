@@ -32,6 +32,9 @@ enum { MOVE_ON_ROAD, MOVE_EXITED, MOVE_WRAPPED };
    freinage, dont les id sont ceux des véhicules (D27, R64). */
 #define ARRIVAL1_DRAW_ID (UINT64_MAX - 1)
 #define CLASS_DRAW_ID (UINT64_MAX - 2)
+/* Giratoire : arrivées et destinations, un canal par branche (ids CHANNEL - branche). */
+#define GIR_ARRIVAL_DRAW_ID (UINT64_MAX - 16)
+#define GIR_DEST_DRAW_ID (UINT64_MAX - 32)
 
 typedef struct {
     int road_length;     /* L */
@@ -51,6 +54,11 @@ typedef struct {
     long inject_t;       /* instant d'injection d'une ambulance, -1 : aucune (R64) */
     int inject_lane;     /* voie de l'ambulance injectée */
     bool priority;       /* cession devant l'ambulance active (R50) */
+    /* Giratoire (tâche 8). Interrupteurs à 0 : témoin sans protection (R67, R68). */
+    bool giratoire;
+    bool ring_priority;  /* R24 : on n'entre que si la fenêtre sur la voie extérieure est libre */
+    bool exit_lap;       /* R25 : sortie occupée, faux : attendre ; vrai : tour de plus */
+    bool fold_lap;       /* R68 : rabattement manqué, faux : attendre ; vrai : tour de plus */
 } Params;
 
 /* D14 : état dynamique d'un véhicule (cellule x, vitesse v), augmenté de la voie (portée par la
@@ -69,9 +77,16 @@ typedef struct {
     bool heir;           /* héritier de priorité */
     int v_stay;          /* vitesse s'il reste sur sa voie */
     long amb_seen;       /* ambulance vue derrière à t, 0 : aucune */
+    int dest;            /* giratoire : branche de sortie, -1 ailleurs (R21) */
 } Vehicle;
 
 #define CELL_FREE (-1)
+
+/* File d'entrée du giratoire : destinations des véhicules en attente, premier arrivé premier. */
+typedef struct {
+    int head, count;
+    uint8_t dest[GIR_QUEUE_MAX];
+} GirQueue;
 
 typedef struct {
     const Params *params;
@@ -86,7 +101,8 @@ typedef struct {
     int queue;           /* véhicules en attente d'entrée, voie 0 (D20) */
     int queue1;          /* voie 1 */
     int pending[MAX_LANES];  /* ambulances injectées en attente d'entrée */
-    int entered[MAX_LANES];  /* emplacements entrés au dernier pas */
+    GirQueue gq[GIR_FILES];  /* giratoire : file 2 * branche + voie */
+    int entered[GIR_FILES];  /* emplacements entrés au dernier pas */
     int entered_count;
     long next_id;
     long arrivals, entries, exits, lost;
@@ -96,12 +112,16 @@ typedef struct {
 
 /* Cellules de la route, donc emplacements de la réserve (D19). */
 static inline int params_cells(const Params *params) {
-    return params->lanes * params->road_length;
+    return params->giratoire ? GIR_CELLS : params->lanes * params->road_length;
 }
 
 /* Véhicules en attente, toutes voies. */
 static inline int state_queue_total(const State *state) {
-    return state->queue + state->queue1;
+    int total = state->queue + state->queue1;
+    for (int f = 0; f < GIR_FILES; f++) {
+        total += state->gq[f].count;
+    }
+    return total;
 }
 
 void params_default(Params *params);
@@ -112,6 +132,8 @@ void state_attach(State *state, const Params *params, Vehicle *vehicles, int *oc
                   long *order_before, long *order_after);
 void state_free(State *state);
 int state_place(State *state, int x, int v);
+/* Active un emplacement libre de la réserve en x (libre), avec un nouvel id. */
+int state_activate(State *state, int x, int v);
 int state_place_class(State *state, int x, int v, VehicleClass cls);
 /* Arbitrage entre les deux phases : parent seul (R65). Sans effet à une voie. */
 void step_arbitrate(State *state);

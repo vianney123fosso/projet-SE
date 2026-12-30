@@ -130,6 +130,9 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
     }
     SetWindowMinSize(1000, 480);
     SetTargetFPS(60);
+    if (source->topo.branches > 0) {
+        SetWindowSize(1200, 950);   /* quatre branches : il faut de la hauteur */
+    }
     draw_open();
 
     static Observation obs;

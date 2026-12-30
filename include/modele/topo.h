@@ -9,6 +9,11 @@
 #include "graphe.h"
 #include "sim.h"
 
+/* Construit le graphe selon params : giratoire, sinon route ou anneau. */
+void topo_build(Graph *g, const Params *params);
+/* Giratoire : anneau à 2 voies et 2n files entrantes et sortantes (topo_giratoire.c). */
+void topo_giratoire_build(Graph *g, const Params *params);
+
 /* Construit le graphe de la route ouverte ou de l'anneau selon params. */
 void topo_route_build(Graph *g, const Params *params);
 

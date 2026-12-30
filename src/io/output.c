@@ -21,6 +21,12 @@ static void write_header(FILE *f, const Params *params) {
         fprintf(f, " ; voies=%d gamma=%.15g injection=%ld:%d priorite=%d", params->lanes,
                 params->gamma, params->inject_t, params->inject_lane, params->priority ? 1 : 0);
     }
+    if (params->giratoire) {
+        fprintf(f, " ; giratoire n=%d N=%d L_e=%d L_s=%d priorite_anneau=%d sortie=%s"
+                   " rabattement=%d",
+                GIR_BRANCHES, GIR_RING, BRANCH_LEN_IN, BRANCH_LEN_OUT, params->ring_priority,
+                params->exit_lap ? "tour" : "attente", params->fold_lap);
+    }
     fprintf(f, "\n");
 }
 
@@ -51,7 +57,8 @@ int output_open(Output *out, const char *dir, const Params *params) {
     }
 
     write_header(out->trace, params);
-    fprintf(out->trace, params->lanes > 1 ? "t,id,x,v,lane\n" : "t,id,x,v\n");
+    fprintf(out->trace, params->giratoire ? "t,id,cellule,v,lane,dest\n"
+                        : params->lanes > 1 ? "t,id,x,v,lane\n" : "t,id,x,v\n");
     write_header(out->counters, params);
     fprintf(out->counters, "t,arrivees,entrees,sorties,perdues,file,sur_route,passages\n");
     return 0;
@@ -82,7 +89,10 @@ void output_write(Output *out, const State *state) {
     qsort(active, (size_t)count, sizeof active[0], compare_by_id);
 
     for (int k = 0; k < count; k++) {
-        if (state->params->lanes > 1) {
+        if (state->params->giratoire) {
+            fprintf(out->trace, "%ld,%ld,%d,%d,%d,%d\n", state->t, active[k]->id, active[k]->x,
+                    active[k]->v, state->graph.cells[active[k]->x].lane, active[k]->dest);
+        } else if (state->params->lanes > 1) {
             int length = state->params->road_length;
             fprintf(out->trace, "%ld,%ld,%d,%d,%d\n", state->t, active[k]->id, active[k]->x % length,
                     active[k]->v, active[k]->x / length);

@@ -36,7 +36,8 @@ static const char *cause_name(int cause) {
 }
 
 /* model_only : champs du modèle seulement, identiques pour sim et sim_proc (D28). */
-static void print_observation(const Observation *obs, bool model_only, int lanes) {
+static void print_observation(const Observation *obs, bool model_only, int lanes,
+                              int branches) {
     printf("t=%" PRId64 " arrivees=%" PRId64 " entrees=%" PRId64 " sorties=%" PRId64
            " perdues=%" PRId64 " passages=%" PRId64 " file=%" PRId32 " sur_route=%" PRId32,
            obs->t, obs->arrivals, obs->entries, obs->exits, obs->lost, obs->passages, obs->queue,
@@ -51,6 +52,9 @@ static void print_observation(const Observation *obs, bool model_only, int lanes
         if (lanes > 1) {
             printf(":%" PRId32 "%s%s", car->lane, car->flags & OBS_VEH_AMBULANCE ? "A" : "",
                    car->flags & OBS_VEH_YIELDING ? "C" : "");
+        }
+        if (branches > 0) {
+            printf(">%" PRId32, car->dest);
         }
     }
     printf("\n");
@@ -71,7 +75,7 @@ static int dump_file(const char *path, bool model_only) {
     while (result == OBS_READ_OBSERVATION) {
         result = obs_reader_next(&reader, &obs);
         if (result == OBS_READ_OBSERVATION) {
-            print_observation(&obs, model_only, reader.topo.lanes);
+            print_observation(&obs, model_only, reader.topo.lanes, reader.topo.branches);
         }
     }
     if (result == OBS_READ_END) {

@@ -5,6 +5,7 @@
  */
 #include "modele/sim.h"
 #include "modele/alea.h"
+#include "modele/giratoire.h"
 #include "modele/topo.h"
 #include <assert.h>
 #include <stdio.h>
@@ -30,6 +31,10 @@ void params_default(Params *params) {
     params->inject_t = -1;
     params->inject_lane = 0;
     params->priority = true;
+    params->giratoire = false;
+    params->ring_priority = false;
+    params->exit_lap = false;
+    params->fold_lap = false;
 }
 
 void params_check(const Params *params) {
@@ -52,6 +57,9 @@ void params_check(const Params *params) {
     /* D29 : pas d'arrivée en mode anneau. */
     assert(!params->ring || params->alpha == 0.0);
     assert(params->steps >= 0);
+    assert(!params->giratoire ||
+           (params->lanes == 2 && !params->ring && params->start == START_EMPTY &&
+            params->gamma == 0.0 && params->inject_t < 0 && params->queue_max <= GIR_QUEUE_MAX));
 }
 
 static void *alloc_or_die(size_t count, size_t size) {
@@ -82,7 +90,7 @@ void state_attach(State *state, const Params *params, Vehicle *vehicles, int *oc
     int n = params_cells(params);
 
     state->params = params;
-    topo_route_build(&state->graph, params);
+    topo_build(&state->graph, params);
     state->t = 0;
     state->vehicles = vehicles;
     state->occ = occ;
@@ -94,6 +102,10 @@ void state_attach(State *state, const Params *params, Vehicle *vehicles, int *oc
     state->queue1 = 0;
     for (int l = 0; l < MAX_LANES; l++) {
         state->pending[l] = 0;
+    }
+    for (int f = 0; f < GIR_FILES; f++) {
+        state->gq[f].head = 0;
+        state->gq[f].count = 0;
     }
     state->entered_count = 0;
     state->next_id = 1;
@@ -126,7 +138,7 @@ void state_free(State *state) {
 }
 
 /* Active un emplacement libre de la réserve en case x (libre), avec un nouvel id (D19, D27). */
-static int activate(State *state, int x, int v) {
+int state_activate(State *state, int x, int v) {
     for (int i = 0; i < params_cells(state->params); i++) {
         if (!state->vehicles[i].active) {
             state->vehicles[i].id = state->next_id++;
@@ -141,6 +153,7 @@ static int activate(State *state, int x, int v) {
             state->vehicles[i].heir = false;
             state->vehicles[i].v_stay = v;
             state->vehicles[i].amb_seen = 0;
+            state->vehicles[i].dest = -1;
             state->occ[x] = i;
             return i;
         }
@@ -158,7 +171,7 @@ int state_place(State *state, int x, int v) {
     assert(v >= 0 && v <= params->v_max);
     assert(state->occ[x] == CELL_FREE);
 
-    int i = activate(state, x, v);
+    int i = state_activate(state, x, v);
     state->placed++;
     return i;
 }
@@ -369,6 +382,10 @@ void vehicle_compute(State *state, int i) {
     const Params *params = state->params;
     double u = tirage(params->seed, (uint64_t)car->id, (uint64_t)state->t);
 
+    if (params->giratoire) {
+        gir_compute(state, i, u);
+        return;
+    }
     if (params->lanes == 1) {
         state->vnew[i] = new_velocity(car, &state->graph, state->occ, params, u);
         return;
@@ -425,6 +442,10 @@ static int target_cell(const State *state, int i) {
 void step_arbitrate(State *state) {
     assert(state != NULL);
     const Params *params = state->params;
+    if (params->giratoire) {
+        gir_arbitrate(state);
+        return;
+    }
     if (params->lanes == 1) {
         return;
     }
@@ -468,6 +489,9 @@ int vehicle_move(State *state, int i) {
     assert(state != NULL);
     Vehicle *car = &state->vehicles[i];
     assert(car->active);
+    if (state->params->giratoire) {
+        return gir_move(state, i);
+    }
 
     int v = state->vnew[i];
     int32_t c = car->x;
@@ -532,7 +556,7 @@ static void lane_entry(State *state, int lane) {
         return;
     }
     int g = gap(&state->graph, state->occ, x, params->v_max);
-    int i = activate(state, x, params->v_inj < g ? params->v_inj : g);
+    int i = state_activate(state, x, params->v_inj < g ? params->v_inj : g);
     Vehicle *car = &state->vehicles[i];
     if (injected) {
         state->pending[lane]--;
@@ -580,7 +604,9 @@ int step_end(State *state) {
 #endif
 
     state->entered_count = 0;
-    if (!params->ring) {
+    if (params->giratoire) {
+        gir_step_end(state);
+    } else if (!params->ring) {
         for (int lane = 0; lane < params->lanes; lane++) {
             lane_arrival(state, lane);
         }
@@ -605,6 +631,10 @@ int step_end(State *state) {
 void entry_cancel(State *state, int slot) {
     assert(state != NULL);
     Vehicle *car = &state->vehicles[slot];
+    if (state->params->giratoire) {
+        gir_entry_cancel(state, slot);
+        return;
+    }
     int lane = car->x / state->params->road_length;
     assert(car->active && car->x % state->params->road_length == 0 && state->occ[car->x] == slot);
     assert(car->id == state->next_id - 1);

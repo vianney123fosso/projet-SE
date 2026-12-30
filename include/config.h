@@ -40,6 +40,16 @@
 #define MEASURE_STEPS 5000
 #define MEASURE_SEEDS 30
 
+/* Giratoire (tâche 8, R18 à R25, R60, R77) : n = RING_BRANCHES_DEFAULT, N = RING_CELLS_DEFAULT
+   cellules par voie d'anneau, branches de BRANCH_LEN_IN et BRANCH_LEN_OUT cellules. */
+#define GIR_BRANCHES RING_BRANCHES_DEFAULT
+#define GIR_RING RING_CELLS_DEFAULT
+#define GIR_S (GIR_RING / GIR_BRANCHES)
+#define GIR_FILES (2 * GIR_BRANCHES)   /* files d'entrée : 2 par branche (R49) */
+#define GIR_CELLS (2 * GIR_RING + GIR_FILES * (BRANCH_LEN_IN + BRANCH_LEN_OUT))
+/* Borne de -q au giratoire : chaque file garde les destinations de ses véhicules en attente. */
+#define GIR_QUEUE_MAX 64
+
 /* Nombre maximal de voies de la route droite — option CLI -k. */
 #define MAX_LANES 2
 

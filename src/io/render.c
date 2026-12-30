@@ -35,6 +35,19 @@ static void print_status(const State *state) {
     char road[ROAD_LENGTH_MAX + 1];
 
     printf("t=%4ld |", state->t);
+    if (state->params->giratoire) {
+        /* Anneau seul, voie intérieure puis extérieure ; les branches se voient dans visu. */
+        for (int lane = 1; lane >= 0; lane--) {
+            for (int c = 0; c < GIR_RING; c++) {
+                int i = state->occ[lane * GIR_RING + c];
+                putchar(i == CELL_FREE ? '.' : '0' + state->vehicles[i].v);
+            }
+            putchar('|');
+        }
+        printf(" presents=%d file=%d sortis=%ld perdus=%ld", state_active_count(state),
+               state_queue_total(state), state->exits, state->lost);
+        return;
+    }
     /* Voie de gauche d'abord. */
     for (int lane = state->params->lanes - 1; lane >= 0; lane--) {
         render_lane(state, lane, road);

@@ -1,0 +1,290 @@
+/* Rôle : règles du giratoire à deux voies, sans piétons ni ambulance.
+ * Décisions : R21, R23 à R25, R60, R62, R67, R68, R74 ; D13, D26, D27.
+ * Invariants : un véhicule par cellule ; les trajets d'un même pas sont disjoints (donc ni
+ *   collision ni traversée) ; arrivées = entrées + en file + perdues.
+ */
+#include "modele/giratoire.h"
+#include "modele/alea.h"
+#include <assert.h>
+
+enum { ROUTE_LEAVE = -1, ROUTE_STOP = -2 };
+
+/* Vrai si l'entrant peut s'engager sous R24 : cellule d'entrée et les v_max précédentes libres
+   sur la voie extérieure, à l'instant t. */
+static bool window_free(const State *state, int branch) {
+    for (int d = 0; d <= state->params->v_max; d++) {
+        int pos = (gir_entry_pos(branch) - d + GIR_RING) % GIR_RING;
+        if (state->occ[gir_ring_cell(0, pos)] != CELL_FREE) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Cellule suivante du trajet de car depuis c, d'après l'état à t. through : seconde cellule
+   prise par le même déplacement (traversée de la voie extérieure), sinon -1. */
+static int route_next(const State *state, const Vehicle *car, int c, int *through) {
+    const Params *params = state->params;
+    const Cell *cell = &state->graph.cells[c];
+    *through = -1;
+
+    if (cell->type == CELL_EXIT) {
+        return cell->next < 0 ? ROUTE_LEAVE : cell->next;
+    }
+    if (cell->type == CELL_ENTRY) {
+        if (state->graph.cells[cell->next].type == CELL_ENTRY) {
+            return cell->next;
+        }
+        if (params->ring_priority && !window_free(state, cell->branch)) {
+            return ROUTE_STOP;
+        }
+        if (cell->lane == 1) {
+            *through = gir_ring_cell(0, gir_entry_pos(cell->branch));
+        }
+        return cell->next;
+    }
+    if (c % GIR_RING == gir_exit_pos(car->dest)) {
+        if (cell->lane == 0) {
+            /* R25 : sortie occupée, attendre (le trajet bute sur elle) ou refaire un tour. */
+            if (!params->exit_lap || state->occ[cell->alt_next] == CELL_FREE) {
+                return cell->alt_next;
+            }
+        } else if (!params->fold_lap) {
+            return ROUTE_STOP;   /* R68 : rabattement manqué, attendre devant la sortie */
+        }
+    }
+    return cell->next;
+}
+
+/* Écart le long du trajet depuis c, plafonné à v_max (D18). */
+static int route_gap(const State *state, const Vehicle *car, int c) {
+    int dist = 0;
+    while (dist < state->params->v_max) {
+        int through;
+        int nxt = route_next(state, car, c, &through);
+        if (nxt == ROUTE_LEAVE) {
+            return state->params->v_max;
+        }
+        if (nxt == ROUTE_STOP || state->occ[nxt] != CELL_FREE ||
+            (through >= 0 && state->occ[through] != CELL_FREE)) {
+            break;
+        }
+        c = nxt;
+        dist++;
+    }
+    return dist;
+}
+
+/* D6, D7, D27 : accélération, écart, puis aléa. */
+static int limited_velocity(const Params *params, int v_prev, int g, double u) {
+    int v = v_prev + 1;
+    v = v > params->v_max ? params->v_max : v;
+    v = v > g ? g : v;
+    return u < params->p && v > 0 ? v - 1 : v;
+}
+
+/* R23, R68 : voie intérieure, dans le dernier tronçon avant sa sortie. */
+static bool wants_outer(const State *state, const Vehicle *car) {
+    const Cell *cell = &state->graph.cells[car->x];
+    if (cell->type != CELL_RING || cell->lane != 1) {
+        return false;
+    }
+    int left = (gir_exit_pos(car->dest) - car->x % GIR_RING + GIR_RING) % GIR_RING;
+    return left < GIR_S;
+}
+
+void gir_compute(State *state, int i, double u) {
+    Vehicle *car = &state->vehicles[i];
+    const Params *params = state->params;
+    int g = route_gap(state, car, car->x);
+    int v = limited_velocity(params, car->v, g, u);
+
+    car->change = false;
+    car->v_stay = v;
+    state->vnew[i] = v;
+    if (!wants_outer(state, car)) {
+        return;
+    }
+    int side = state->graph.cells[car->x].right;
+    if (state->occ[side] != CELL_FREE) {
+        return;
+    }
+    /* R53, R62 : v' = min(v + 1, v_max, g, g') ; g = 0 : décalage sur place. */
+    int g_side = route_gap(state, car, side);
+    car->change = true;
+    state->vnew[i] = limited_velocity(params, car->v, g < g_side ? g : g_side, u);
+}
+
+/* Cellules que prend le véhicule i dans ce pas (hors sa cellule actuelle). */
+static int path_cells(const State *state, int i, int *cells) {
+    const Vehicle *car = &state->vehicles[i];
+    int n = 0;
+    int c = car->x;
+    if (car->change) {
+        c = state->graph.cells[c].right;
+        cells[n++] = c;
+    }
+    for (int step = 0; step < state->vnew[i]; step++) {
+        int through;
+        c = route_next(state, car, c, &through);
+        assert(c != ROUTE_STOP);
+        if (c == ROUTE_LEAVE) {
+            break;
+        }
+        if (through >= 0) {
+            cells[n++] = through;
+        }
+        cells[n++] = c;
+    }
+    return n;
+}
+
+/* Par véhicule : le changement de voie, v_max pas, et la cellule traversée. */
+#define PATH_MAX (V_MAX_LIMIT + 2)
+
+/* [CODE CRITIQUE SE : Arbitrage des trajets au giratoire — D26, R24, R65, R68]
+ * Problème : entrants, véhicules de l'anneau et véhicules qui se rabattent convergent ; des
+ *   processus décidant seuls prendraient la même cellule ou se traverseraient.
+ * Mécanisme : entre les deux barrières, le parent seul réserve chaque cellule de chaque trajet
+ *   (conflit_arbitrer) ; un perdant renonce au rabattement, sinon s'arrête une case avant.
+ *   Rang : au témoin, l'entrant l'emporte (priorité à droite) ; avec priorite_anneau,
+ *   l'anneau l'emporte.
+ * Invariant garanti : trajets disjoints, donc exclusion ; les vitesses ne font que baisser,
+ *   donc terminaison ; résultat indépendant de l'ordre des processus (D28).
+ * Paramètre clé : MAX_CELLS (voir include/config.h)
+ */
+void gir_arbitrate(State *state) {
+    static ConflitDemande claims[MAX_CELLS * PATH_MAX];
+    static int owner[MAX_CELLS * PATH_MAX];
+    static int winner[MAX_CELLS * PATH_MAX];
+    bool lost[MAX_VEHICLES];
+
+    for (;;) {
+        int n = 0;
+        for (int i = 0; i < GIR_CELLS; i++) {
+            const Vehicle *car = &state->vehicles[i];
+            lost[i] = false;
+            if (!car->active) {
+                continue;
+            }
+            const Cell *cell = &state->graph.cells[car->x];
+            bool entering = cell->type == CELL_ENTRY;
+            int rank = entering != state->params->ring_priority;
+            int path[PATH_MAX];
+            int count = path_cells(state, i, path);
+            assert(count <= PATH_MAX);
+            for (int k = 0; k < count; k++) {
+                owner[n] = i;
+                claims[n] = (ConflitDemande){car->id, path[k], rank * MAX_CELLS + car->x % GIR_RING,
+                                             VEH_CLASS_NORMAL, false};
+                n++;
+            }
+        }
+        if (conflit_arbitrer(claims, n, winner) == 0) {
+            return;
+        }
+        for (int k = 0; k < n; k++) {
+            if (winner[k] != k) {
+                lost[owner[k]] = true;
+            }
+        }
+        for (int i = 0; i < GIR_CELLS; i++) {
+            if (!lost[i]) {
+                continue;
+            }
+            Vehicle *car = &state->vehicles[i];
+            if (car->change) {
+                car->change = false;
+                state->vnew[i] = car->v_stay;
+            } else {
+                assert(state->vnew[i] > 0);
+                state->vnew[i]--;
+            }
+        }
+    }
+}
+
+int gir_move(State *state, int i) {
+    Vehicle *car = &state->vehicles[i];
+    int c = car->x;
+    if (car->change) {
+        c = state->graph.cells[c].right;
+        car->change = false;
+    }
+    car->v = state->vnew[i];
+    for (int step = 0; step < car->v; step++) {
+        int through;
+        int nxt = route_next(state, car, c, &through);
+        assert(nxt != ROUTE_STOP);
+        if (nxt == ROUTE_LEAVE) {
+            car->active = false;
+            return MOVE_EXITED;
+        }
+        c = nxt;
+    }
+    car->x = c;
+    return MOVE_ON_ROAD;
+}
+
+/* R74, R21 : arrivée de Bernoulli par branche, destination uniforme sans demi-tour, tirées sur
+   deux canaux sans état (D27). R23 : la destination choisit la file. */
+static void arrival(State *state, int branch) {
+    const Params *params = state->params;
+    if (tirage(params->seed, GIR_ARRIVAL_DRAW_ID - (uint64_t)branch, (uint64_t)state->t) >=
+        params->alpha) {
+        return;
+    }
+    double u = tirage(params->seed, GIR_DEST_DRAW_ID - (uint64_t)branch, (uint64_t)state->t);
+    int distance = 1 + (int)(u * (GIR_BRANCHES - 1));
+    GirQueue *queue = &state->gq[2 * branch + (distance >= 2)];
+    state->arrivals++;
+    if (queue->count >= params->queue_max) {
+        state->lost++;
+        return;
+    }
+    queue->dest[(queue->head + queue->count) % GIR_QUEUE_MAX] =
+        (uint8_t)((branch + distance) % GIR_BRANCHES);
+    queue->count++;
+}
+
+static void entry(State *state, int file) {
+    const Params *params = state->params;
+    GirQueue *queue = &state->gq[file];
+    int x = gir_entry_cell(file, 0);
+    if (queue->count == 0 || state->occ[x] != CELL_FREE) {
+        return;
+    }
+    Vehicle probe = {.dest = queue->dest[queue->head]};
+    int g = route_gap(state, &probe, x);
+    int i = state_activate(state, x, params->v_inj < g ? params->v_inj : g);
+    state->vehicles[i].dest = probe.dest;
+    queue->head = (queue->head + 1) % GIR_QUEUE_MAX;
+    queue->count--;
+    state->entries++;
+    state->entered[state->entered_count++] = i;
+}
+
+void gir_step_end(State *state) {
+    for (int branch = 0; branch < GIR_BRANCHES; branch++) {
+        arrival(state, branch);
+    }
+    for (int file = 0; file < GIR_FILES; file++) {
+        entry(state, file);
+    }
+}
+
+void gir_entry_cancel(State *state, int slot) {
+    Vehicle *car = &state->vehicles[slot];
+    int file = (car->x - gir_entry_cell(0, 0)) / BRANCH_LEN_IN;
+    assert(car->active && car->x == gir_entry_cell(file, 0) && state->occ[car->x] == slot);
+    assert(car->id == state->next_id - 1);
+
+    GirQueue *queue = &state->gq[file];
+    queue->head = (queue->head + GIR_QUEUE_MAX - 1) % GIR_QUEUE_MAX;
+    queue->dest[queue->head] = (uint8_t)car->dest;
+    queue->count++;
+    car->active = false;
+    state->occ[car->x] = CELL_FREE;
+    state->next_id--;
+    state->entries--;
+}

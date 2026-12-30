@@ -21,6 +21,9 @@ static const Color CELL = {233, 235, 238, 255};
 static const Color INK = {28, 30, 33, 255};
 static const Color INK_SOFT = {95, 99, 106, 255};
 static const Color WARNING = {176, 62, 0, 255};
+/* Hors de la palette bleue des vitesses : ambulance et véhicule rangé. */
+static const Color AMBULANCE = {200, 32, 32, 255};
+static const Color YIELDING = {232, 140, 0, 255};
 
 /* Police liée dans l'exécutable (makefile) : visu se lance de n'importe quel dossier. */
 extern const unsigned char _binary_DejaVuSans_ttf_start[];
@@ -76,12 +79,19 @@ static void cell_rectangle(const Layout *layout, int cell, float length, float t
 }
 
 static void draw_road(const View *view, LayoutArea area) {
+    /* Route à deux voies : marge à gauche pour le nom des voies. */
+    bool two_lanes = view->topo->lanes > 1 && !view->topo->ring && view->topo->branches == 0;
+    if (two_lanes) {
+        area.x += 60;
+        area.width -= 60;
+    }
     Layout layout;
     layout_init(&layout, view->topo, area);
     float scale = layout.scale;
     /* Un intervalle entre cases voisines, tant qu'il reste de la place pour le voir. */
     float length = scale >= 6.0f ? scale - 2.0f : scale;
-    float thickness = length > THICKNESS_MIN ? length : THICKNESS_MIN;
+    /* Au giratoire, les files sont voisines : pas d'épaisseur minimale. */
+    float thickness = length > THICKNESS_MIN || view->topo->branches > 0 ? length : THICKNESS_MIN;
 
     for (int c = 0; c < view->topo->cell_count; c++) {
         cell_rectangle(&layout, c, length, thickness, CELL);
@@ -91,7 +101,9 @@ static void draw_road(const View *view, LayoutArea area) {
     }
     for (int k = 0; k < view->obs->count; k++) {
         const ObsVehicle *car = &view->obs->vehicles[k];
-        Color fill = speed_color(car->v, view->topo->v_max);
+        Color fill = car->flags & OBS_VEH_AMBULANCE ? AMBULANCE
+                     : car->flags & OBS_VEH_YIELDING ? YIELDING
+                                                     : speed_color(car->v, view->topo->v_max);
         cell_rectangle(&layout, car->cell, length, thickness, fill);
         if (scale >= DIGIT_SCALE_MIN) {
             const char *digit = TextFormat("%" PRId32, car->v);
@@ -101,7 +113,20 @@ static void draw_road(const View *view, LayoutArea area) {
         }
     }
     /* Numéros des cases extrêmes : sens de circulation sur la route. */
-    if (!view->topo->ring) {
+    if (two_lanes) {
+        int per_lane = view->topo->cell_count / view->topo->lanes;
+        float bottom = layout.y[0];
+        for (int lane = 0; lane < view->topo->lanes; lane++) {
+            float y = layout.y[lane * per_lane];
+            bottom = y > bottom ? y : bottom;
+            text_right(small, TextFormat("voie %d", lane), layout.x[0] - length / 2 - 10, y - 9,
+                       INK_SOFT);
+        }
+        float y = bottom + thickness / 2 + 8;
+        text(small, "0 →", layout.x[0] - length / 2, y, INK_SOFT);
+        text_right(small, TextFormat("%d", per_lane - 1), layout.x[per_lane - 1] + length / 2, y,
+                   INK_SOFT);
+    } else if (!view->topo->ring && view->topo->branches == 0) {
         int last = view->topo->cell_count - 1;
         float y = layout.y[0] + thickness / 2 + 8;
         text(small, "case 0 →", layout.x[0] - length / 2, y, INK_SOFT);
@@ -132,7 +157,9 @@ static void draw_header(const View *view, float width) {
         return;
     }
     text(small, TextFormat("%s de %d cases   ·   véhicules : %d   ·   processus véhicules : %d",
-                           view->topo->ring ? "anneau" : "route", view->topo->cell_count, obs->active,
+                           view->topo->branches > 0 ? "giratoire"
+                           : view->topo->ring       ? "anneau"
+                                                    : "route", view->topo->cell_count, obs->active,
                            obs->processes),
          MARGIN, 80, INK);
     /* Sur l'anneau, ni arrivée, ni file, ni sortie (D29). */
@@ -197,7 +224,13 @@ static void draw_footer(const View *view, float width, float height) {
              ink_on(fill));
         x += 28;
     }
-    text(small, "cases par pas (0 : arrêté)", x + 10, y, INK_SOFT);
+    x += 10 + text(small, "cases par pas (0 : arrêté)", x + 10, y, INK_SOFT) + 20;
+    if (view->topo->lanes > 1 && view->topo->branches == 0) {
+        DrawRectangleRec((Rectangle){x, y - 2, 22, 22}, AMBULANCE);
+        x += 28 + text(small, "ambulance", x + 28, y, INK_SOFT) + 16;
+        DrawRectangleRec((Rectangle){x, y - 2, 22, 22}, YIELDING);
+        text(small, "rangé", x + 28, y, INK_SOFT);
+    }
 
     /* Position dans l'enregistrement ; en direct, parmi les observations gardées. */
     float bar_y = y + 40, bar_width = width - 2 * MARGIN;

@@ -49,6 +49,10 @@ void layout_init(Layout *layout, const ObsTopology *topo, LayoutArea area) {
         int to = next >= 0 && next < n ? next : i;
         layout->angle[i] = (float)(DEGREES * atan2(layout->y[to] - layout->y[from],
                                                    layout->x[to] - layout->x[from]));
+        if (topo->branches > 0) {
+            /* Plusieurs prédécesseurs au raccordement : la tangente de la topologie fait foi. */
+            layout->angle[i] = (float)(-DEGREES * topo->cells[i].angle);
+        }
     }
 }
 

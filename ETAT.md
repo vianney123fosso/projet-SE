@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-30
+Dernière mise à jour : 2026-12-30 (tâche 8)
 
 ## Où on en est
 
@@ -103,6 +103,21 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
   racine dans `docs/archives/`.
 
 ## En cours
+
+Tâche 8 (non commitée) : giratoire à deux voies (`--giratoire`, `src/modele/{topo_giratoire,giratoire}.c`),
+interrupteurs `--priorite-anneau`, `--sortie`, `--rabattement`, `--temoin`, `make check-tache8`,
+`make demo-tache8`, couleurs de l'ambulance et repères de voie dans `visu/`. `make check` et
+`make check-tache8` OK dans les trois modes ; rendu vérifié sur images, fenêtre interactive non essayée.
+Choix provisoires à valider par Vianney :
+- `--rabattement 0` : rabattement manqué, le véhicule attend sur la voie intérieure devant sa sortie
+  (1 : tour de plus) ; dernier tronçon = les s dernières cellules avant la sortie ;
+- témoin = `0`, `attente`, `0`, et c'est le défaut ;
+- chaque cellule du trajet d'un pas est réservée (pas seulement la cellule d'arrivée) ;
+  entre deux entrants ou deux véhicules de l'anneau : position, puis plus petit id ;
+- entrée en voie intérieure : traversée de la cellule extérieure en diagonale, un seul pas ;
+- sorties dans la file 0 de la branche ; la file sortante 1 reste vide ;
+- `-a` par branche (défaut 0.3), `-q` par file (au plus 64).
+Constat : sur la route `-k 2`, la voie 1 (gauche) est dessinée sous la voie 0 dans le sens de marche.
 
 Tâche 7 (branche `tache-07`, non commitée) : route à deux voies (`-k 2`), ambulance (`-G`, `-I`,
 `-P`), cession, retour, arbitrage `src/se/conflit.c`, `make check-tache7`,

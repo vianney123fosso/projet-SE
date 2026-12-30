@@ -29,7 +29,11 @@ static void usage(const char *prog) {
             "  -k 1|2 (--voies) : nombre de voies, k * L <= 1024 ; -a et -q valent par voie\n"
             "     à 2 voies, défauts : p = 0.2, gamma = 0.02 (0 en anneau)\n"
             "  à 2 voies : -G gamma : probabilité d'ambulance par entrant ; -I t:voie : injecter\n"
-            "     une ambulance à l'instant t ; -P 0 : sans priorité (défaut 1)\n",
+            "     une ambulance à l'instant t ; -P 0 : sans priorité (défaut 1)\n"
+            "  --giratoire : anneau à 2 voies, 4 branches ; -a et -q par branche et par file,\n"
+            "     -q <= 64 ; sans -L, -k, -c, -N, -A, -G, -I, -P. Défaut p = 0.2.\n"
+            "     --priorite-anneau 0|1 ; --sortie attente|tour ; --rabattement 0|1\n"
+            "     --temoin : protections coupées (défaut : 0, attente, 0)\n",
             prog);
 }
 
@@ -136,7 +140,15 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     bool seen_start = false;
     bool seen_count = false;
     bool seen_p = false, seen_gamma = false, seen_two = false;
+    bool seen_size = false, seen_switch = false, seen_witness = false;
+    enum { OPT_GIR = 256, OPT_PRIORITY, OPT_EXIT, OPT_FOLD, OPT_WITNESS };
     static const struct option long_options[] = {{"voies", required_argument, NULL, 'k'},
+                                                 {"giratoire", no_argument, NULL, OPT_GIR},
+                                                 {"priorite-anneau", required_argument, NULL,
+                                                  OPT_PRIORITY},
+                                                 {"sortie", required_argument, NULL, OPT_EXIT},
+                                                 {"rabattement", required_argument, NULL, OPT_FOLD},
+                                                 {"temoin", no_argument, NULL, OPT_WITNESS},
                                                  {NULL, 0, NULL, 0}};
     int opt;
     while ((opt = getopt_long(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:r:g:hk:G:I:P:", long_options,
@@ -147,7 +159,27 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
         if (opt == 'a' || opt == 'i' || opt == 'q') {
             seen_flow = true;
         }
+        if (opt == 'L' || opt == 'k') {
+            seen_size = true;
+        }
         switch (opt) {
+        case OPT_GIR: params->giratoire = true; break;
+        case OPT_PRIORITY:
+        case OPT_FOLD: {
+            require(strcmp(optarg, "0") == 0 || strcmp(optarg, "1") == 0,
+                    "--priorite-anneau et --rabattement attendent 0 ou 1");
+            *(opt == OPT_PRIORITY ? &params->ring_priority : &params->fold_lap) = optarg[0] == '1';
+            seen_switch = true;
+            break;
+        }
+        case OPT_EXIT:
+            require(strcmp(optarg, "attente") == 0 || strcmp(optarg, "tour") == 0 ||
+                        strcmp(optarg, "tour_de_plus") == 0,
+                    "--sortie attend attente ou tour_de_plus");
+            params->exit_lap = optarg[0] == 't';
+            seen_switch = true;
+            break;
+        case OPT_WITNESS: seen_witness = true; break;
         case 'L': params->road_length = to_int(parse_long(optarg, 'L'), 'L'); break;
         case 'm': params->v_max = to_int(parse_long(optarg, 'm'), 'm'); break;
         case 'p': params->p = parse_double(optarg, 'p'); seen_p = true; break;
@@ -196,7 +228,19 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     require(!seen_two || params->lanes == 2, "-G, -I et -P demandent -k 2");
     require(!params->ring || (!seen_gamma && params->inject_t < 0),
             "-G et -I sont sans objet en anneau (pas d'entrée)");
-    if (params->lanes == 2) {
+    require(params->giratoire || (!seen_switch && !seen_witness),
+            "--priorite-anneau, --sortie, --rabattement et --temoin demandent --giratoire");
+    require(!seen_witness || !seen_switch, "--temoin exclut les trois interrupteurs");
+    if (params->giratoire) {
+        require(!seen_size && !seen_start && !seen_count && !params->ring && !seen_two,
+                "--giratoire exclut -L, -k, -c, -N, -A, -G, -I et -P");
+        require(params->queue_max <= GIR_QUEUE_MAX, "-q au giratoire : au plus 64");
+        params->lanes = 2;
+        if (!seen_p) {
+            params->p = P_BRAKE_DEFAULT;
+        }
+    }
+    if (params->lanes == 2 && !params->giratoire) {
         if (!seen_p) {
             params->p = P_BRAKE_DEFAULT;
         }
