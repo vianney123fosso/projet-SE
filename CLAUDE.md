@@ -4,7 +4,7 @@ Projet de systèmes d'exploitation (ENSPY, génie informatique, niveau 3). Simul
 trafic sur un giratoire, un processus par véhicule créé par `fork` depuis un processus
 « simulation ». Auteur et seul décideur : Vianney.
 
-Le livrable principal est le rapport (`rapport/`). Le code (`phase*/`) sert à voir le
+Le livrable principal est le rapport (`rapport/`). Le code (`src/`, `visu/`) sert à voir le
 modèle fonctionner à chaque étape, à produire les figures et, plus tard, à montrer la
 solution SE. L'interface graphique fait partie du projet (tâche 5).
 Le rapport passe en premier.
@@ -19,8 +19,8 @@ Le rapport passe en premier.
 - `BUGS.md` : défauts à corriger (B1, B2…).
 - `RISQUES.md` : registre des risques et points ouverts (R1, R2…).
 - `docs/` : méthode, hypothèses, notations, validation, correspondance trafic ↔ SE, sources.
-- `phase1_Route_et_Vehicules/` : code de la phase 1 (route droite, une voie).
-- `phase1_Route_et_Vehicules/visu/` : programme d'affichage (tâche 5), seul code qui dépend d'une bibliothèque graphique. `phase1_Route_et_Vehicules/tools/` : outils C (`obs_dump`).
+- `src/`, `include/` : code (modèle, SE, observations, entrées-sorties) ; `tests/`, `demos/`, `makefile` à la racine.
+- `visu/` : programme d'affichage (tâche 5), seul code qui dépend d'une bibliothèque graphique. `tools/` : outils (`obs_dump`, scripts de comparaison et de balayage).
 - `rapport/` : rapport LaTeX. `outils/` : scripts Python d'analyse des données pour le rapport. `donnees/` : sorties.
 
 ## Rôles

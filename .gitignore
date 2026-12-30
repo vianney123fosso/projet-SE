@@ -1,5 +1,10 @@
 # Artefacts de compilation
 *.o
+/build/
+/sim
+/sim_proc
+/obs_dump
+/visu/visu
 phase1_Route_et_Vehicules/build/
 phase1_Route_et_Vehicules/sim
 phase1_Route_et_Vehicules/sim_proc

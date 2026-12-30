@@ -1,0 +1,108 @@
+/* Rôle : format binaire des observations (version 2) pour fichiers .obs et tampon partagé.
+ * Décisions : D35, D40.
+ * Invariants : aucun padding caché (static_assert), memset à 0 avant remplissage.
+ * Fonctions clés : topology_build, obs_build, obs_build_end, obs_writer_*, obs_reader_*.
+ */
+#ifndef OBS_OBSERV_H
+#define OBS_OBSERV_H
+
+#include "../modele/sim.h"
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+/* Format des observations, version 2 (D35, Tâche 6) : docs/format_observation.md. */
+#define OBS_MAGIC   0x3153424Fu   /* "OBS1" en mémoire, petit-boutiste */
+#define OBS_VERSION 2
+
+enum { OBS_LAST = 1 };                          /* drapeau du marqueur de fin */
+enum {                                          /* causes de fin */
+    OBS_END_NONE = 0,
+    OBS_END_NORMAL = 1,
+    OBS_END_INTERRUPTED = 2,
+    OBS_END_FAULT = 3
+};
+
+typedef struct {
+    float x, y, angle;
+    int32_t kind, lane, branch, next, alt_next;
+} ObsCell;
+
+typedef struct {
+    uint32_t magic, version;
+    int32_t cell_count, v_max, ring;
+    int32_t lanes;       /* 1 en T6 */
+    int32_t branches;    /* 0 en T6 */
+    int32_t pad;         /* 0 ; rend explicite le remplissage avant seed */
+    uint64_t seed;
+    ObsCell cells[MAX_CELLS];   /* au-delà de cell_count : à zéro */
+} ObsTopology;
+
+typedef struct {
+    int64_t id;
+    int32_t cell, v, lane, dest, wait_steps, flags;
+} ObsVehicle;
+
+typedef struct {
+    int64_t t;
+    int64_t arrivals, entries, exits, lost, passages;
+    int32_t queue, active;
+    int32_t processes;   /* processus véhicules vivants ; 0 pour sim */
+    int32_t flags;       /* OBS_LAST dans le marqueur de fin, 0 sinon */
+    int32_t count;       /* véhicules décrits */
+    int32_t end_cause;   /* cause dans le marqueur de fin, 0 sinon */
+    ObsVehicle vehicles[MAX_VEHICLES];   /* triés par id croissant */
+} Observation;
+
+#define OBS_HEADER_SIZE offsetof(Observation, vehicles)
+
+/* Tailles sous Linux x86-64 avec gcc : un remplissage caché casserait la compilation. */
+static_assert(sizeof(ObsCell) == 32, "taille de ObsCell");
+static_assert(sizeof(ObsTopology) == 40 + 32 * MAX_CELLS, "taille de ObsTopology");
+static_assert(sizeof(ObsVehicle) == 32, "taille de ObsVehicle");
+static_assert(OBS_HEADER_SIZE == 72, "en-tête de Observation");
+static_assert(sizeof(Observation) == 72 + 32 * MAX_VEHICLES, "taille de Observation");
+
+/* Topologie de la route ou de l'anneau à partir de params (ou du graphe). */
+void topology_build(ObsTopology *topo, const Params *params);
+void topology_from_graph(ObsTopology *topo, const Graph *g, const Params *params);
+
+/* Observation de l'état à t. processes : processus véhicules vivants, 0 pour sim. */
+void obs_build(Observation *obs, const State *state, int processes);
+/* Marqueur de fin : aucun véhicule, t = dernier t publié (-1 si aucun). */
+void obs_build_end(Observation *end, int cause, int64_t t);
+
+/* Écriture d'un fichier .obs. */
+typedef struct {
+    FILE *file;
+    const char *path;
+    int64_t last_t;      /* dernier t écrit, -1 si aucun */
+} ObsWriter;
+
+int obs_writer_open(ObsWriter *writer, const char *path, const ObsTopology *topo);
+void obs_writer_put(ObsWriter *writer, const Observation *obs);
+int obs_writer_close(ObsWriter *writer, int cause);
+
+/* Lecture d'un fichier .obs. */
+enum {
+    OBS_READ_OBSERVATION,   /* une observation lue */
+    OBS_READ_END,           /* marqueur de fin lu, et rien après */
+    OBS_READ_INVALID,       /* format invalide : reader->error dit pourquoi */
+    OBS_READ_TRUNCATED      /* fin de fichier avant le marqueur */
+};
+
+typedef struct {
+    FILE *file;
+    ObsTopology topo;
+    bool started;        /* une observation déjà lue */
+    int64_t last_t;
+    const char *error;
+} ObsReader;
+
+int obs_reader_open(ObsReader *reader, const char *path);
+int obs_reader_next(ObsReader *reader, Observation *obs);
+void obs_reader_close(ObsReader *reader);
+
+#endif /* OBS_OBSERV_H */

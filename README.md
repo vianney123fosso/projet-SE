@@ -37,7 +37,7 @@ un problème de systèmes d'exploitation et propose une solution.
 │   ├── sources.md            références et statut de vérification
 │   ├── archives/             fichiers de travail terminés (consignes, revues, réponses)
 │   └── lectures/             notes de lecture
-├── phase1_Route_et_Vehicules/  code de la phase 1 (C11)
+├── src/, include/, visu/, tools/, tests/  code (C11), makefile à la racine
 ├── rapport/                  rapport LaTeX
 ├── outils/                   scripts Python des figures
 ├── donnees/                  sorties de simulation (non versionnées)
@@ -47,11 +47,11 @@ un problème de systèmes d'exploitation et propose une solution.
 ## Commandes
 
 ```
-make -C phase1_Route_et_Vehicules          # compile ./sim
-make -C phase1_Route_et_Vehicules run      # compile et lance
-make -C phase1_Route_et_Vehicules check    # régression complète ; MODE=verifs ou MODE=debug
-make -C phase1_Route_et_Vehicules debug    # ASan/UBSan, exécutables dans build/debug/
-make -C phase1_Route_et_Vehicules visu     # fenêtre d'affichage (visu/visu)
+make          # compile ./sim
+make run      # compile et lance
+make check    # régression complète ; MODE=verifs ou MODE=debug
+make debug    # ASan/UBSan, exécutables dans build/debug/
+make visu     # fenêtre d'affichage (visu/visu)
 make -C rapport                            # rapport/build/main.pdf
 ```
 
@@ -71,13 +71,13 @@ Installation, pour l'affichage seulement : raylib 6.2 et la police sont dans le 
 sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
 ```
 
-Depuis `phase1_Route_et_Vehicules/` :
+Depuis la racine :
 
 ```
 make && make visu
 ./sim_proc -L 60 -a 0.6 -p 0.3 -T 500 -g ./visu/visu              # en direct
-./sim_proc -L 60 -a 0.6 -p 0.3 -T 500 -r ../donnees/route.obs     # enregistrer
-./visu/visu ../donnees/route.obs                                  # relire
+./sim_proc -L 60 -a 0.6 -p 0.3 -T 500 -r donnees/route.obs     # enregistrer
+./visu/visu donnees/route.obs                                  # relire
 ```
 
 En relecture, la fenêtre s'ouvre en pause, à t = 0 ; en direct, elle s'ouvre en lecture.

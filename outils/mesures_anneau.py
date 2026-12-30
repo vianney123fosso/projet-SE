@@ -35,7 +35,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SIM = os.path.join(ROOT, "phase1_Route_et_Vehicules", "sim")
+SIM = os.path.join(ROOT, "sim")
 DEST = os.path.join(ROOT, "donnees", "anneau")
 
 
@@ -175,7 +175,7 @@ def main():
 
     args = parser.parse_args()
     if not os.access(SIM, os.X_OK):
-        sys.exit(f"erreur : {SIM} absent, lancer make dans phase1_Route_et_Vehicules")
+        sys.exit(f"erreur : {SIM} absent, lancer make à la racine")
     args.func(args)
 
 

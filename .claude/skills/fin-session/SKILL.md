@@ -7,9 +7,9 @@ disable-model-invocation: true
 Clôture de séance.
 
 1. Vérifie la régression complète dans les trois modes (`.claude/rules/code.md`) :
-   - `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check`
-   - `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check MODE=verifs`
-   - `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check MODE=debug`
+   - `make clean && make check`
+   - `make clean && make check MODE=verifs`
+   - `make clean && make check MODE=debug`
    Et, si le rapport a changé, `make -C rapport`. Note ce qui passe et ce qui échoue, sans rien masquer.
 2. Mets à jour `ETAT.md` (fait, en cours avec ce qui manque, prochaine action précise,
    discussions ouvertes, date) et `BUGS.md` (défauts trouvés ou corrigés).

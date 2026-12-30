@@ -10,10 +10,10 @@ paths:
 
 - C11 : `-Wall -Wextra -Werror -pedantic -std=c11` (voir le `makefile` de la phase).
 - Après chaque tâche, la régression complète dans les trois modes, sorties montrées :
-  - `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check`
-  - `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check MODE=verifs`
-  - `make -C phase1_Route_et_Vehicules clean && make -C phase1_Route_et_Vehicules check MODE=debug`
-- Quand `visu/` est touché, vérifier aussi `make -C phase1_Route_et_Vehicules visu`.
+  - `make clean && make check`
+  - `make clean && make check MODE=verifs`
+  - `make clean && make check MODE=debug`
+- Quand `visu/` est touché, vérifier aussi `make visu`.
 - Ne jamais laisser un build cassé.
 
 ## Style

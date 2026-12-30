@@ -104,7 +104,11 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
 
 ## En cours
 
-Aucune tâche de code en cours.
+Tâche 6 (branche `tache-06`, non commitée) : code à la racine, graphe de cellules,
+`OBS_VERSION = 2`. `make check` dans les trois modes, CSV identiques à la phase 1, `make visu`.
+Restent : supprimer `phase1_Route_et_Vehicules/` (résidus de build et ancien `makefile`) ;
+§3.5 de la fiche hors découpage (palette, `Camera2D`, `theme.h`), non fait ; fenêtre non
+essayée à l'écran.
 
 ## Prochaine action
 

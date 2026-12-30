@@ -1,6 +1,6 @@
-# Format des observations, version 1
+# Format des observations, version 2
 
-Décision D35. Structures et tailles : `phase1_Route_et_Vehicules/include/observ.h`. Le même
+Décision D35. Structures et tailles : `include/obs/observ.h`. Le même
 format sert en mémoire (tampon partagé) et dans les fichiers `.obs` (option `-r`).
 
 Règles :
@@ -9,26 +9,32 @@ Règles :
 - toute structure est mise à zéro avant d'être remplie ;
 - tout changement augmente `OBS_VERSION` et met à jour ce fichier.
 
-## Topologie (`ObsTopology`, 8 224 octets)
+## Topologie (`ObsTopology`, 32 808 octets)
 
 | Champ | Type | Sens |
 |---|---|---|
 | `magic` | `uint32` | `0x3153424F`, « OBS1 » en mémoire |
-| `version` | `uint32` | 1 |
-| `cell_count` | `int32` | nombre de cellules `L`, de 1 à 512 |
+| `version` | `uint32` | 2 |
+| `cell_count` | `int32` | nombre de cellules `L`, de 1 à `MAX_CELLS` = 1024 |
 | `v_max` | `int32` | vitesse maximale |
 | `ring` | `int32` | 1 pour l'anneau, 0 pour la route |
+| `lanes` | `int32` | nombre de voies (1) |
+| `branches` | `int32` | nombre de branches (0) |
 | `pad` | `int32` | 0 |
 | `seed` | `uint64` | graine des tirages |
-| `cells[512]` | 512 × 16 octets | cellules ; celles d'indice ≥ `cell_count` sont à zéro |
+| `cells[1024]` | 1024 × 32 octets | cellules ; celles d'indice ≥ `cell_count` sont à zéro |
 
-Une cellule (`ObsCell`, 16 octets) :
+Une cellule (`ObsCell`, 32 octets) :
 
 | Champ | Type | Route | Anneau |
 |---|---|---|---|
 | `x`, `y` | `float` × 2 | (i, 0) | (r cos θ, r sin θ), r = L / 2π, θ = 2πi / L |
+| `angle` | `float` | 0 | θ + π/2 (radians) |
 | `kind` | `int32` | 0 (`CELL_ROAD`) | 1 (`CELL_RING`) |
+| `lane` | `int32` | 0 | 0 |
+| `branch` | `int32` | −1 | −1 |
 | `next` | `int32` | i + 1, ou −1 pour la dernière | (i + 1) mod L |
+| `alt_next` | `int32` | −1 | −1 |
 
 Les coordonnées sont en unités de cellule. Elles ne servent qu'au dessin.
 
@@ -44,7 +50,7 @@ Les coordonnées sont en unités de cellule. Elles ne servent qu'au dessin.
 | `flags` | `int32` | 0 ; `OBS_LAST` (1) dans le marqueur de fin |
 | `count` | `int32` | véhicules décrits |
 | `end_cause` | `int32` | 0 ; cause de fin dans le marqueur |
-| `vehicles[count]` | `count` × 16 octets | `id` (`int64`), `cell` (`int32`), `v` (`int32`), par `id` croissant |
+| `vehicles[count]` | `count` × 32 octets | `id` (`int64`), puis `cell`, `v`, `lane`, `dest`, `wait_steps`, `flags` (`int32`), par `id` croissant ; `lane` = 0, `dest` = −1, les deux derniers à 0 |
 
 `processes` est le seul champ qui diffère entre `sim` et `sim_proc` pour les mêmes paramètres
 et la même graine (D28).
@@ -79,7 +85,7 @@ Une ligne par observation ; chaque véhicule est écrit `id:cellule:vitesse`.
 
 Sont invalides :
 - un nombre magique ou une version inconnus ;
-- `cell_count` hors de [1, 512] ;
+- `cell_count` hors de [1, 1024] ;
 - `count` hors de [0, `cell_count`], un véhicule hors de [0, `cell_count` − 1] ;
 - un `t` qui ne croît pas de 1 ;
 - un drapeau inconnu, un marqueur avec des véhicules ou sans cause connue ;
@@ -87,7 +93,7 @@ Sont invalides :
 
 ## Segment partagé (`ObsShared`, option `-g`)
 
-Décisions D34, D36 à D38. Structure : `phase1_Route_et_Vehicules/include/obsbus.h`. Segment créé
+Décisions D34, D36 à D38. Structure : `include/obs/obsbus.h`. Segment créé
 par le parent (`memfd_create`), distinct de celui de la simulation. À la création, le parent vérifie
 que `atomic_is_lock_free` est vrai pour `written` et `end_cause` (sinon erreur, code 1). Les fichiers
 ouverts par le parent (`trace.csv`, `compteurs.csv` et `-r`) portent `FD_CLOEXEC` (mode `e` de
@@ -137,6 +143,6 @@ plus K_obs + 1 pas d'avance sur la dernière observation lue.
 identique octet par octet au fichier de `-r` quand la simulation finit normalement.
 
 ```
-./sim_proc -T 100 -g ./obs_dump -r ../donnees/ref.obs
-cmp ../donnees/ref.obs ../donnees/direct.obs
+./sim_proc -T 100 -g ./obs_dump -r donnees/ref.obs
+cmp donnees/ref.obs donnees/direct.obs
 ```
