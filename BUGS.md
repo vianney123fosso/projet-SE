@@ -40,3 +40,5 @@ dans `ETAT.md` les P1 ouverts.
 B1 à B8 viennent de la revue du 12/12 ; B9 à B11 ont été relevés pendant T1 à T4 ;
 B12 à B15 pendant la préparation et les étapes 1 à 4 de la tâche 5 ; B16 à B21 viennent de la
 revue du 13/12 (sur `3a7526e`).
+| B23 | P3 | Audit tâche 10 : à α = 1, p = 0, priorité à l'anneau, débit ≈ 1,3 sortie/pas et anneau peu occupé. La fenêtre de R24 (6 cellules de la voie extérieure, sortants compris) limite les entrées | `src/modele/giratoire.c` (`window_free`) | règle appliquée à la lettre ; affiner R24 serait une décision | pas un défaut (modèle) |
+

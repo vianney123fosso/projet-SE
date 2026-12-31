@@ -129,10 +129,14 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
         fprintf(stderr, "erreur : impossible d'ouvrir une fenêtre\n");
         return 1;
     }
-    SetWindowMinSize(1100, 660);
+    SetWindowMinSize(1100, 720);
     SetTargetFPS(60);
     if (source->topo.branches > 0) {
-        SetWindowSize(1360, 950);   /* quatre branches et tableau de bord */
+        /* Quatre branches et tableau de bord, sans dépasser l'écran : sinon le panneau de
+           droite sort de la zone visible. */
+        int screen = GetCurrentMonitor();
+        int width = GetMonitorWidth(screen) - 20, height = GetMonitorHeight(screen) - 80;
+        SetWindowSize(width < 1440 ? width : 1440, height < 900 ? height : 900);
     }
     draw_open();
 

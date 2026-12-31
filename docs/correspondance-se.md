@@ -40,3 +40,15 @@ un choix qu'avec une décision dans `journal.md`.
 
 À démontrer : sous quelles conditions la règle « l'entrant cède le passage » empêche le
 cycle de se former, et sa limite (sorties bloquées).
+
+## Tâche 10 (giratoire avec piétons)
+
+| Règle du modèle | Notion SE | Problème | Mécanisme dans le code |
+|---|---|---|---|
+| Vague piétonne (R29) | ressource partagée entre deux classes de processus | exclusion | 2n processus de flux, `gate[]` écrit par le parent |
+| G1 : S vers E seulement si E libre (R70) | acquisition de toutes les ressources d'un coup | détenir et attendre | réservation des deux moitiés |
+| G2 : K <= N - 1 par voie (R70) | sémaphore à N - 1 jetons (philosophes) | attente circulaire | refus d'admission à l'arbitrage |
+| Version tolérante (R71) | préemption avec retour en arrière | pas de préemption | la vague bloquée revient au trottoir |
+| M_p, M_e, ell_max (R72) | quota, jeton, vieillissement | famine | compteurs du parent |
+| C3 (R46) | pas de détention en attente sur la ressource partagée | détenir et attendre | vitesse réduite |
+

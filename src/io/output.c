@@ -26,6 +26,15 @@ static void write_header(FILE *f, const Params *params) {
                    " rabattement=%d",
                 GIR_BRANCHES, GIR_RING, BRANCH_LEN_IN, BRANCH_LEN_OUT, params->ring_priority,
                 params->exit_lap ? "tour" : "attente", params->fold_lap);
+        /* Absent au témoin sans piétons : ses fichiers restent ceux de la tâche 8. */
+        if (params->beta > 0.0 || params->guarantee || params->tolerant || params->antifamine ||
+            params->rule_c3) {
+            fprintf(f, " ; beta=%.15g tau_p=%d Q_p=%d garantie=%d tolerante=%d antifamine=%d"
+                       " regle_c3=%d epsilon=%.15g H=%d",
+                    params->beta, params->tau_p, params->q_p, params->guarantee,
+                    params->tolerant, params->antifamine, params->rule_c3, params->tol_eps,
+                    params->tol_horizon);
+        }
     }
     fprintf(f, "\n");
 }

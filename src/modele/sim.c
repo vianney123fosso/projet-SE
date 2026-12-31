@@ -6,6 +6,7 @@
 #include "modele/sim.h"
 #include "modele/alea.h"
 #include "modele/giratoire.h"
+#include "modele/pietons.h"
 #include "modele/topo.h"
 #include <assert.h>
 #include <stdio.h>
@@ -35,6 +36,15 @@ void params_default(Params *params) {
     params->ring_priority = false;
     params->exit_lap = false;
     params->fold_lap = false;
+    params->beta = 0.0;
+    params->tau_p = PED_WAVE_STEPS;
+    params->q_p = PED_QUEUE_MAX;
+    params->guarantee = false;
+    params->tolerant = false;
+    params->antifamine = false;
+    params->rule_c3 = false;
+    params->tol_eps = TOL_EPSILON_DEFAULT;
+    params->tol_horizon = TOL_HORIZON_H;
 }
 
 void params_check(const Params *params) {
@@ -57,6 +67,10 @@ void params_check(const Params *params) {
     /* D29 : pas d'arrivée en mode anneau. */
     assert(!params->ring || params->alpha == 0.0);
     assert(params->steps >= 0);
+    assert(params->beta >= 0.0 && params->beta <= 1.0);
+    assert(params->giratoire || (params->beta == 0.0 && !params->guarantee && !params->tolerant &&
+                                 !params->antifamine && !params->rule_c3));
+    assert(params->tau_p >= 1 && params->q_p >= 0 && params->tol_horizon >= 1);
     assert(!params->giratoire ||
            (params->lanes == 2 && !params->ring && params->start == START_EMPTY &&
             params->gamma == 0.0 && params->inject_t < 0 && params->queue_max <= GIR_QUEUE_MAX));
@@ -108,6 +122,19 @@ void state_attach(State *state, const Params *params, Vehicle *vehicles, int *oc
         state->gq[f].count = 0;
     }
     state->entered_count = 0;
+    for (int f = 0; f < PED_FLOWS; f++) {
+        state->ped[f] = (PedFlow){0};
+        state->ped_intent[f] = (PedIntent){0};
+    }
+    state->ped_arrivals = 0;
+    state->ped_crossed = 0;
+    state->ped_lost = 0;
+    for (int c = 0; c < GIR_CELLS; c++) {
+        state->gate[c] = 0;
+    }
+    for (int f = 0; f < GIR_FILES; f++) {
+        state->entry_wait[f] = 0;
+    }
     state->next_id = 1;
     state->arrivals = 0;
     state->entries = 0;
@@ -154,6 +181,7 @@ int state_activate(State *state, int x, int v) {
             state->vehicles[i].v_stay = v;
             state->vehicles[i].amb_seen = 0;
             state->vehicles[i].dest = -1;
+            state->vehicles[i].missed = 0;
             state->occ[x] = i;
             return i;
         }
@@ -680,4 +708,12 @@ void sim_step(State *state) {
     }
 
     step_end(state);
+
+    /* sim_proc confie ces propositions aux 2n processus de flux, avec le même résultat. */
+    if (state->params->giratoire) {
+        for (int f = 0; f < PED_FLOWS; f++) {
+            ped_compute(state, f);
+        }
+        gir_controls(state);
+    }
 }

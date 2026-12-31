@@ -1,4 +1,4 @@
-# Format des observations, version 3
+# Format des observations, version 4
 
 Décision D35. Structures et tailles : `include/obs/observ.h`. Le même
 format sert en mémoire (tampon partagé) et dans les fichiers `.obs` (option `-r`).
@@ -14,7 +14,7 @@ Règles :
 | Champ | Type | Sens |
 |---|---|---|
 | `magic` | `uint32` | `0x3153424F`, « OBS1 » en mémoire |
-| `version` | `uint32` | 3 |
+| `version` | `uint32` | 4 |
 | `cell_count` | `int32` | nombre de cellules `L`, de 1 à `MAX_CELLS` = 1024 |
 | `v_max` | `int32` | vitesse maximale |
 | `ring` | `int32` | 1 pour l'anneau, 0 pour la route |
@@ -38,7 +38,7 @@ Une cellule (`ObsCell`, 32 octets) :
 
 Les coordonnées sont en unités de cellule. Elles ne servent qu'au dessin.
 
-## Observation (`Observation`, en-tête de 104 octets, puis les véhicules)
+## Observation (`Observation`, en-tête de 240 octets, puis les véhicules)
 
 | Champ | Type | Sens |
 |---|---|---|
@@ -52,7 +52,12 @@ Les coordonnées sont en unités de cellule. Elles ne servent qu'au dessin.
 | `end_cause` | `int32` | 0 ; cause de fin dans le marqueur |
 | `alpha`, `p`, `gamma` | `double` × 3 | réglages en vigueur (tâche 9) |
 | `queue_max` | `int32` | borne de la file |
-| `switches` | `int32` | giratoire : 1 priorité à l'anneau, 2 sortie « tour », 4 rabattement « tour » ; 0 au témoin |
+| `switches` | `int32` | giratoire : 1 priorité à l'anneau, 2 sortie « tour », 4 rabattement « tour », 8 garantie, 16 tolérante, 32 anti-famine, 64 C3 ; 0 au témoin |
+| `beta` | `double` | probabilité d'arrivée piétonne (tâche 10) |
+| `ring_int`, `ring_ext` | `int32` × 2 | véhicules sur chaque voie d'anneau |
+| `inner_cycle`, `pad3` | `int32` × 2 | 1 : voie intérieure pleine et à l'arrêt ; 0 |
+| `ped_queue[8]`, `ped_wave[8]`, `ped_half[8]` | `int32` × 24 | par flux : en file, en traversée, moitié occupée (0, 1, 2) |
+| `ped_crossed`, `ped_lost` | `int64` × 2 | piétons traversés, perdus |
 | `vehicles[count]` | `count` × 32 octets | `id` (`int64`), puis `cell`, `v`, `lane`, `dest`, `wait_steps`, `flags` (`int32`), par `id` croissant ; `lane` = 0, `dest` = −1, les deux derniers à 0 |
 
 `processes` est le seul champ qui diffère entre `sim` et `sim_proc` pour les mêmes paramètres
@@ -60,7 +65,7 @@ et la même graine (D28).
 
 ## Marqueur de fin
 
-Un en-tête de 104 octets, sans véhicule : `flags = OBS_LAST`, `count = 0`, `t` = dernier t publié
+Un en-tête de 240 octets, sans véhicule : `flags = OBS_LAST`, `count = 0`, `t` = dernier t publié
 (−1 si aucun), `end_cause` = 1 (fin normale), 2 (interruption) ou 3 (panne) ; les autres champs
 sont à 0. Après une panne, l'état du pas en cours n'est pas publié (D36).
 

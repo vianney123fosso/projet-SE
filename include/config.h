@@ -50,6 +50,14 @@
 /* Borne de -q au giratoire : chaque file garde les destinations de ses véhicules en attente. */
 #define GIR_QUEUE_MAX 64
 
+/* Piétons et politiques (tâche 10) : 2n flux (R61). Les autres valeurs sont celles de R77
+   (PED_WAVE_STEPS par moitié, PED_QUEUE_MAX, PED_QUOTA_MP, ENTRY_TOKEN_ME, INNER_LANE_LMAX,
+   TOL_HORIZON_H). TOL_EPSILON_DEFAULT est PROVISOIRE : R77 ne fixe pas epsilon. */
+#define PED_FLOWS (2 * GIR_BRANCHES)
+#define TOL_EPSILON_DEFAULT 0.01
+#define PED_QUEUE_LIMIT 1000       /* borne de --q-p */
+#define PED_STEPS_LIMIT 100        /* borne de --tau-p et --horizon */
+
 /* Commandes en direct (tâche 9) : borne de Q_max hors giratoire, et avance maximale du parent sur
    l'affichage en mode continu (-T 0), pour qu'un réglage se voie aussitôt. */
 #define CMD_QMAX_MAX 1000

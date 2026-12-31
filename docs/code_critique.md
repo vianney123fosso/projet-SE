@@ -17,3 +17,7 @@ Blocs `[CODE CRITIQUE SE]` du code, pour la soutenance. Retrouver : `grep -rn "C
 | `src/se/proc.c` | `spawn` | D23, R18 | Création d'un processus véhicule et garde-fou parent mort |
 | `src/se/proc.c` | `proc_create` | D24, D25 | Segment partagé anonyme et sémaphores inter-processus |
 | `src/se/proc.c` | `wait_done` | D31 | Détection de panne véhicule par tranche temporisée |
+| `src/modele/pietons.c` | `gir_controls` (contrôles du parent) | R65, R70 à R72 | Passages, jeton d'entrée et priorité ell_max posés par le parent seul |
+| `src/modele/giratoire.c` | `refuse_admission` | R69, R70 (G2) | Compteur d'admission K <= N - 1 par voie d'anneau : pas de cycle plein |
+| `src/modele/giratoire.c` | `clamp_c3` | R46, R66 | Pas d'arrêt sur un passage si la suite est occupée |
+| `src/se/proc.c` | `ped_loop` | R61, R65 | 2n processus de flux : propositions, sans écriture partagée |

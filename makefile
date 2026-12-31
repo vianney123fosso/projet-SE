@@ -35,12 +35,12 @@ LINK    := $(CC) $(LDFLAGS) $(MODE_LDFLAGS)
 
 HDRS     := $(wildcard $(INC_DIR)/*.h $(INC_DIR)/*/*.h)
 vpath %.c $(SRC_DIR) $(SRC_DIR)/modele $(SRC_DIR)/se $(SRC_DIR)/obs $(SRC_DIR)/io $(TOOL_DIR)
-LIB_OBJS := $(addprefix $(BUILD)/,sim.o graphe.o topo_route.o topo_giratoire.o giratoire.o alea.o render.o output.o \
+LIB_OBJS := $(addprefix $(BUILD)/,sim.o graphe.o topo_route.o topo_giratoire.o giratoire.o pietons.o alea.o render.o output.o \
               proc.o interrupt.o cmdbus.o conflit.o observ.o feed.o obsbus.o)
 PROGS    := $(addprefix $(BUILD)/,sim sim_proc obs_dump)
 TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 test_v9 test_v10 \
               test_proc test_anneau test_observ test_visu test_graphe \
-              test_conflit test_deux_voies test_giratoire test_cmdbus)
+              test_conflit test_deux_voies test_giratoire test_cmdbus test_tache10)
 
 # Scripts de make check, dans l'ordre. echecs_fork.sh reste manuel (R28).
 CHECK_SCRIPTS := tools/compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
@@ -58,7 +58,7 @@ VISU_HDRS   := $(wildcard $(VISU)/*.h $(VISU)/render/*.h)
 VISU_LOGIC  := $(addprefix $(BUILD)/visu/,source.o timeline.o layout.o dashboard.o)
 VISU_WINDOW := $(addprefix $(BUILD)/visu/,main.o render/draw.o)
 
-.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 check-tache8 check-tache9 demo-tache6 demo-tache8 demo-live demo-route2-amb mesure-ambulance
+.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 check-tache8 check-tache9 check-tache10 demo-soutenance demo-tache6 demo-tache8 demo-live demo-route2-amb mesure-ambulance
 
 # sim : version séquentielle (tâche 2, référence). sim_proc : un processus par véhicule (tâche 3).
 all: $(PROGS)
@@ -213,6 +213,22 @@ demo-live: all visu
 demo-route2-amb: all visu
 	mkdir -p build/demo-route2
 	./sim_proc -k 2 -L 60 -a 1 -i 5 -p 0.3 -I 100:1 -T 0 -o build/demo-route2 -g visu/visu > /dev/null
+
+# Tâche 10 : piétons et politiques, sim identique à sim_proc.
+TACHE10_TESTS := $(addprefix $(BUILD)/,test_tache10 test_giratoire test_cmdbus test_visu test_observ)
+
+check-tache10: $(PROGS) $(TACHE10_TESTS)
+	@for t in $(TACHE10_TESTS); do ./$$t || { echo "ÉCHEC : $$t" >&2; exit 1; }; done
+	@for o in "" "--garantie 1" "--tolerante 1" "--antifamine 1" "--regle-c3 1" \
+	    "--garantie 1 --antifamine 1 --regle-c3 1 --sortie tour --rabattement 1"; do \
+	    BIN=$(BUILD) tools/compare_phases.sh --giratoire --priorite-anneau 1 -a 0.6 -b 0.15 \
+	        -T 500 $$o || exit 1; done
+	@echo "make check-tache10 ($(MODE)) : OK"
+
+demo-soutenance: all visu
+	mkdir -p build/demo-soutenance
+	./sim_proc --giratoire -T 0 --garantie 1 --priorite-anneau 1 --antifamine 1 -a 0.6 -b 0.15 \
+	    -o build/demo-soutenance -g visu/visu > /dev/null
 
 # Temps de parcours de l'ambulance (CSV sur la sortie standard).
 $(BUILD)/mesure_ambulance: $(BUILD)/mesure_ambulance.o $(LIB_OBJS)

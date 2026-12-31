@@ -14,6 +14,7 @@ typedef struct {
     double exit_rate;    /* sorties par pas sur les RATE_WINDOW derniers pas */
     double loss_ratio;   /* perdues / arrivées depuis t = 0 */
     double occupancy;    /* part des cellules occupées : anneau, sinon route */
+    double occ_int, occ_ext;   /* giratoire : part de chaque voie d'anneau */
     double speed;        /* vitesse moyenne des présents */
     long queue, lost, stopped;
 } Metrics;

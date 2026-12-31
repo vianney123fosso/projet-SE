@@ -36,6 +36,9 @@ static void usage(const char *prog) {
             "     --temoin : protections coupées (défaut : 0, attente, 0)\n"
             "     (--sortie tour_de_plus : alias de tour)\n"
             "     -a : une arrivée au plus par branche et par pas ; -q : borne par file\n"
+            "  piétons et politiques (avec --giratoire) : -b beta (arrivée par flux et par pas,\n"
+            "     défaut 0) ; --tau-p pas ; --q-p file ; --garantie 0|1 (G1 + G2) ;\n"
+            "     --tolerante 0|1 [--epsilon e --horizon H] ; --antifamine 0|1 ; --regle-c3 0|1\n"
             "  -T 0 : sans limite de pas (Ctrl-C, fermeture de l'affichage ou commande d'arrêt) ;\n"
             "     avec -g, les CSV ne gardent que la ligne finale, sauf --trace\n",
             prog);
@@ -146,7 +149,8 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     bool seen_count = false;
     bool seen_p = false, seen_gamma = false, seen_two = false;
     bool seen_size = false, seen_switch = false, seen_witness = false;
-    enum { OPT_GIR = 256, OPT_PRIORITY, OPT_EXIT, OPT_FOLD, OPT_WITNESS, OPT_TRACE };
+    enum { OPT_GIR = 256, OPT_PRIORITY, OPT_EXIT, OPT_FOLD, OPT_WITNESS, OPT_TRACE, OPT_GUARANTEE, OPT_TOLERANT,
+           OPT_AF, OPT_C3, OPT_TAU, OPT_QP, OPT_EPS, OPT_H };
     static const struct option long_options[] = {{"voies", required_argument, NULL, 'k'},
                                                  {"giratoire", no_argument, NULL, OPT_GIR},
                                                  {"priorite-anneau", required_argument, NULL,
@@ -155,9 +159,20 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
                                                  {"rabattement", required_argument, NULL, OPT_FOLD},
                                                  {"temoin", no_argument, NULL, OPT_WITNESS},
                                                  {"trace", no_argument, NULL, OPT_TRACE},
+                                                 {"garantie", required_argument, NULL,
+                                                  OPT_GUARANTEE},
+                                                 {"tolerante", required_argument, NULL,
+                                                  OPT_TOLERANT},
+                                                 {"antifamine", required_argument, NULL, OPT_AF},
+                                                 {"regle-c3", required_argument, NULL, OPT_C3},
+                                                 {"tau-p", required_argument, NULL, OPT_TAU},
+                                                 {"q-p", required_argument, NULL, OPT_QP},
+                                                 {"epsilon", required_argument, NULL, OPT_EPS},
+                                                 {"horizon", required_argument, NULL, OPT_H},
                                                  {NULL, 0, NULL, 0}};
+    bool seen_ped = false, seen_policy = false;
     int opt;
-    while ((opt = getopt_long(argc, argv, "L:m:p:a:i:q:T:s:o:c:N:Aw:r:g:hk:G:I:P:", long_options,
+    while ((opt = getopt_long(argc, argv, "L:m:p:a:b:i:q:T:s:o:c:N:Aw:r:g:hk:G:I:P:", long_options,
                               NULL)) != -1) {
         if (opt == 'G' || opt == 'I' || opt == 'P') {
             seen_two = true;
@@ -187,6 +202,23 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
             seen_switch = true;
             break;
         case OPT_WITNESS: seen_witness = true; break;
+        case OPT_GUARANTEE:
+        case OPT_TOLERANT:
+        case OPT_AF:
+        case OPT_C3:
+            require(strcmp(optarg, "0") == 0 || strcmp(optarg, "1") == 0,
+                    "--garantie, --tolerante, --antifamine et --regle-c3 attendent 0 ou 1");
+            *(opt == OPT_GUARANTEE  ? &params->guarantee
+              : opt == OPT_TOLERANT ? &params->tolerant
+              : opt == OPT_AF       ? &params->antifamine
+                                    : &params->rule_c3) = optarg[0] == '1';
+            seen_policy = true;
+            break;
+        case 'b': params->beta = parse_double(optarg, 'b'); seen_ped = true; break;
+        case OPT_TAU: params->tau_p = to_int(parse_long(optarg, 't'), 't'); seen_ped = true; break;
+        case OPT_QP: params->q_p = to_int(parse_long(optarg, 'q'), 'q'); seen_ped = true; break;
+        case OPT_EPS: params->tol_eps = parse_double(optarg, 'e'); seen_ped = true; break;
+        case OPT_H: params->tol_horizon = to_int(parse_long(optarg, 'H'), 'H'); seen_ped = true; break;
         case 'L': params->road_length = to_int(parse_long(optarg, 'L'), 'L'); break;
         case 'm': params->v_max = to_int(parse_long(optarg, 'm'), 'm'); break;
         case 'p': params->p = parse_double(optarg, 'p'); seen_p = true; break;
@@ -238,6 +270,15 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     require(params->giratoire || (!seen_switch && !seen_witness),
             "--priorite-anneau, --sortie, --rabattement et --temoin demandent --giratoire");
     require(!seen_witness || !seen_switch, "--temoin exclut les trois interrupteurs");
+    require(params->giratoire || (!seen_ped && !seen_policy),
+            "les options des piétons et des politiques demandent --giratoire");
+    require(!seen_witness || !seen_policy, "--temoin exclut les politiques");
+    require(params->beta >= 0.0 && params->beta <= 1.0, "-b doit être entre 0 et 1");
+    require(params->tau_p >= 1 && params->tau_p <= PED_STEPS_LIMIT, "--tau-p hors limites");
+    require(params->tol_horizon >= 1 && params->tol_horizon <= PED_STEPS_LIMIT,
+            "--horizon hors limites");
+    require(params->q_p >= 0 && params->q_p <= PED_QUEUE_LIMIT, "--q-p hors limites");
+    require(params->tol_eps >= 0.0 && params->tol_eps <= 1.0, "--epsilon doit être entre 0 et 1");
     if (params->giratoire) {
         require(!seen_size && !seen_start && !seen_count && !params->ring && !seen_two,
                 "--giratoire exclut -L, -k, -c, -N, -A, -G, -I et -P");

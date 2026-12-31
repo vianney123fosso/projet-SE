@@ -13,12 +13,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
-/* Format des observations, version 3 (D35, tâche 9) : docs/format_observation.md. */
+/* Format des observations, version 4 (D35, tâche 9) : docs/format_observation.md. */
 #define OBS_MAGIC   0x3153424Fu   /* "OBS1" en mémoire, petit-boutiste */
-#define OBS_VERSION 3
+#define OBS_VERSION 4
 
 enum { OBS_LAST = 1 };                          /* drapeau du marqueur de fin */
-enum { OBS_SW_RING_PRIORITY = 1, OBS_SW_EXIT_LAP = 2, OBS_SW_FOLD_LAP = 4 };  /* switches */
+enum { OBS_SW_RING_PRIORITY = 1, OBS_SW_EXIT_LAP = 2, OBS_SW_FOLD_LAP = 4,
+       OBS_SW_GUARANTEE = 8, OBS_SW_TOLERANT = 16, OBS_SW_ANTIFAMINE = 32, OBS_SW_C3 = 64 };  /* switches */
 enum { OBS_VEH_AMBULANCE = 2, OBS_VEH_YIELDING = 4 };   /* drapeaux d'un véhicule */
 enum {                                          /* causes de fin */
     OBS_END_NONE = 0,
@@ -58,6 +59,12 @@ typedef struct {
     double alpha, p, gamma;  /* réglages en vigueur pendant le pas qui mène à t */
     int32_t queue_max;
     int32_t switches;    /* OBS_SW_* ; témoin au giratoire : 0 */
+    double beta;
+    int32_t ring_int, ring_ext;   /* giratoire : véhicules sur chaque voie d'anneau */
+    int32_t inner_cycle;          /* 1 : voie intérieure pleine et à l'arrêt (R69) */
+    int32_t pad3;
+    int32_t ped_queue[PED_FLOWS], ped_wave[PED_FLOWS], ped_half[PED_FLOWS];
+    int64_t ped_crossed, ped_lost;
     ObsVehicle vehicles[MAX_VEHICLES];   /* triés par id croissant */
 } Observation;
 
@@ -67,8 +74,8 @@ typedef struct {
 static_assert(sizeof(ObsCell) == 32, "taille de ObsCell");
 static_assert(sizeof(ObsTopology) == 40 + 32 * MAX_CELLS, "taille de ObsTopology");
 static_assert(sizeof(ObsVehicle) == 32, "taille de ObsVehicle");
-static_assert(OBS_HEADER_SIZE == 104, "en-tête de Observation");
-static_assert(sizeof(Observation) == 104 + 32 * MAX_VEHICLES, "taille de Observation");
+static_assert(OBS_HEADER_SIZE == 240, "en-tête de Observation");
+static_assert(sizeof(Observation) == 240 + 32 * MAX_VEHICLES, "taille de Observation");
 
 /* Topologie de la route ou de l'anneau à partir de params (ou du graphe). */
 void topology_build(ObsTopology *topo, const Params *params);

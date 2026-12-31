@@ -1,4 +1,4 @@
-/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 3).
+/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 4).
  * Décisions : D35, D40.
  * Invariants : structures mises à zéro avant remplissage, aucun padding caché.
  * Fonctions clés : topology_build, obs_build, obs_writer_*, obs_reader_*.
@@ -69,9 +69,21 @@ void obs_build(Observation *obs, const State *state, int processes) {
     obs->queue_max = params->queue_max;
     obs->switches = (params->ring_priority ? OBS_SW_RING_PRIORITY : 0) |
                     (params->exit_lap ? OBS_SW_EXIT_LAP : 0) |
-                    (params->fold_lap ? OBS_SW_FOLD_LAP : 0);
+                    (params->fold_lap ? OBS_SW_FOLD_LAP : 0) |
+                    (params->guarantee ? OBS_SW_GUARANTEE : 0) |
+                    (params->tolerant ? OBS_SW_TOLERANT : 0) |
+                    (params->antifamine ? OBS_SW_ANTIFAMINE : 0) |
+                    (params->rule_c3 ? OBS_SW_C3 : 0);
+    obs->beta = params->beta;
+    for (int f = 0; f < PED_FLOWS; f++) {
+        obs->ped_queue[f] = state->ped[f].queue;
+        obs->ped_wave[f] = state->ped[f].wave;
+        obs->ped_half[f] = state->ped[f].half;
+    }
+    obs->ped_crossed = state->ped_crossed;
+    obs->ped_lost = state->ped_lost;
 
-    int count = 0;
+    int count = 0, moving = 0;
     for (int i = 0; i < params_cells(state->params); i++) {
         const Vehicle *car = &state->vehicles[i];
         if (car->active) {
@@ -84,9 +96,19 @@ void obs_build(Observation *obs, const State *state, int processes) {
             obs->vehicles[count].flags =
                 (car->cls == VEH_CLASS_AMBULANCE ? OBS_VEH_AMBULANCE : 0) |
                 (car->displaced ? OBS_VEH_YIELDING : 0);
+            const Cell *cell = &state->graph.cells[car->x];
+            if (params->giratoire && cell->type == CELL_RING) {
+                if (cell->lane == 0) {
+                    obs->ring_ext++;
+                } else {
+                    obs->ring_int++;
+                    moving += car->v > 0;
+                }
+            }
             count++;
         }
     }
+    obs->inner_cycle = params->giratoire && obs->ring_int == GIR_RING && moving == 0;
     /* L'ordre des emplacements de la réserve n'est pas celui des id. */
     qsort(obs->vehicles, (size_t)count, sizeof obs->vehicles[0], compare_by_id);
     obs->count = count;

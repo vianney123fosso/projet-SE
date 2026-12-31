@@ -5,6 +5,7 @@
  */
 #include "modele/giratoire.h"
 #include "modele/alea.h"
+#include "modele/pietons.h"
 #include <assert.h>
 
 enum { ROUTE_LEAVE = -1, ROUTE_STOP = -2 };
@@ -21,9 +22,22 @@ static bool window_free(const State *state, int branch) {
     return true;
 }
 
+int gir_lane_count(const State *state, int lane) {
+    int count = 0;
+    for (int pos = 0; pos < GIR_RING; pos++) {
+        count += state->occ[gir_ring_cell(lane, pos)] != CELL_FREE;
+    }
+    return count;
+}
+
+/* R72 : rabattement devenu prioritaire, le véhicule ne repart plus pour un tour. */
+static bool fold_due(const Params *params, const Vehicle *car) {
+    return params->antifamine && car->missed >= INNER_LANE_LMAX;
+}
+
 /* Cellule suivante du trajet de car depuis c, d'après l'état à t. through : seconde cellule
    prise par le même déplacement (traversée de la voie extérieure), sinon -1. */
-static int route_next(const State *state, const Vehicle *car, int c, int *through) {
+static int route_step(const State *state, const Vehicle *car, int c, int *through) {
     const Params *params = state->params;
     const Cell *cell = &state->graph.cells[c];
     *through = -1;
@@ -35,7 +49,9 @@ static int route_next(const State *state, const Vehicle *car, int c, int *throug
         if (state->graph.cells[cell->next].type == CELL_ENTRY) {
             return cell->next;
         }
-        if (params->ring_priority && !window_free(state, cell->branch)) {
+        bool token = state->gate[gir_ring_cell(cell->lane, gir_entry_pos(cell->branch))] &
+                     GATE_TOKEN;
+        if (params->ring_priority && !token && !window_free(state, cell->branch)) {
             return ROUTE_STOP;
         }
         if (cell->lane == 1) {
@@ -49,11 +65,57 @@ static int route_next(const State *state, const Vehicle *car, int c, int *throug
             if (!params->exit_lap || state->occ[cell->alt_next] == CELL_FREE) {
                 return cell->alt_next;
             }
-        } else if (!params->fold_lap) {
+        } else if (!params->fold_lap || fold_due(params, car)) {
             return ROUTE_STOP;   /* R68 : rabattement manqué, attendre devant la sortie */
         }
     }
     return cell->next;
+}
+
+/* Ajoute les contrôles du parent : passage fermé (R29), anneau retenu (R72). */
+static int route_next(const State *state, const Vehicle *car, int c, int *through) {
+    int next = route_step(state, car, c, through);
+    if (next < 0) {
+        return next;
+    }
+    const Cell *to = &state->graph.cells[next];
+    if ((state->gate[next] & GATE_PED) ||
+        (state->graph.cells[c].type == CELL_RING && to->type == CELL_RING &&
+         (state->gate[next] & (GATE_TOKEN | GATE_LMAX)))) {
+        return ROUTE_STOP;
+    }
+    return next;
+}
+
+/* [CODE CRITIQUE SE : Règle C3 au passage piéton — R46, R66]
+ * Problème : un véhicule arrêté sur un passage le garde tant que sa suite est occupée ; une
+ *   vague engagée l'attend, et ils peuvent s'attendre en cercle (détenir et attendre).
+ * Mécanisme : un déplacement ne finit sur une moitié que si la cellule suivante est libre ;
+ *   sinon la vitesse est réduite (elle ne fait que baisser).
+ * Invariant garanti : aucun véhicule ne s'arrête sur un passage avec sa suite occupée.
+ * Paramètre clé : CROSSWALK_DELTA (voir include/config.h)
+ */
+static int clamp_c3(const State *state, const Vehicle *car, int v) {
+    while (state->params->rule_c3 && v > 0) {
+        int c = car->x, through;
+        for (int step = 0; step < v && c >= 0; step++) {
+            c = route_next(state, car, c, &through);
+        }
+        if (c < 0) {
+            return v;
+        }
+        const Cell *cell = &state->graph.cells[c];
+        if (cell->type != CELL_ENTRY && cell->type != CELL_EXIT) {
+            return v;
+        }
+        bool crosswalk = c == ped_cell(cell->branch, PED_SIDE_E, cell->lane) ||
+                         c == ped_cell(cell->branch, PED_SIDE_S, cell->lane);
+        if (!crosswalk || state->occ[cell->next] == CELL_FREE) {
+            return v;
+        }
+        v--;
+    }
+    return v;
 }
 
 /* Écart le long du trajet depuis c, plafonné à v_max (D18). */
@@ -97,7 +159,7 @@ void gir_compute(State *state, int i, double u) {
     Vehicle *car = &state->vehicles[i];
     const Params *params = state->params;
     int g = route_gap(state, car, car->x);
-    int v = limited_velocity(params, car->v, g, u);
+    int v = clamp_c3(state, car, limited_velocity(params, car->v, g, u));
 
     car->change = false;
     car->v_stay = v;
@@ -106,7 +168,7 @@ void gir_compute(State *state, int i, double u) {
         return;
     }
     int side = state->graph.cells[car->x].right;
-    if (state->occ[side] != CELL_FREE) {
+    if (state->occ[side] != CELL_FREE || (state->gate[side] & GATE_TOKEN)) {
         return;
     }
     /* R53, R62 : v' = min(v + 1, v_max, g, g') ; g = 0 : décalage sur place. */
@@ -153,6 +215,60 @@ static int path_cells(const State *state, int i, int *cells) {
  *   donc terminaison ; résultat indépendant de l'ordre des processus (D28).
  * Paramètre clé : MAX_CELLS (voir include/config.h)
  */
+/* Un perdant renonce au rabattement, sinon s'arrête une case avant. */
+static void slow_down(State *state, int i) {
+    Vehicle *car = &state->vehicles[i];
+    if (car->change) {
+        car->change = false;
+        state->vnew[i] = car->v_stay;
+    } else {
+        assert(state->vnew[i] > 0);
+        state->vnew[i] = clamp_c3(state, car, state->vnew[i] - 1);
+    }
+}
+
+/* [CODE CRITIQUE SE : Compteur d'admission K <= N - 1 par voie d'anneau — R69, R70 (G2)]
+ * Problème : une voie pleine (K = N) sans véhicule à sa sortie est un interblocage
+ *   circulaire : chacun détient sa cellule et attend la suivante.
+ * Mécanisme : après l'arbitrage, le parent compte les véhicules que chaque voie aurait à t+1 ;
+ *   au-delà de N - 1, il refuse la dernière admission (entrée ou rabattement), à la manière
+ *   d'un sémaphore à N - 1 jetons.
+ * Invariant garanti : au moins une cellule libre par voie, donc le cycle 40/40 n'existe pas.
+ * Paramètre clé : GIR_RING (voir include/config.h)
+ */
+static bool refuse_admission(State *state) {
+    int count[2] = {0, 0};
+    int refused[2] = {-1, -1};
+    for (int i = 0; i < GIR_CELLS; i++) {
+        const Vehicle *car = &state->vehicles[i];
+        if (!car->active) {
+            continue;
+        }
+        int path[PATH_MAX];
+        int n = path_cells(state, i, path);
+        int last = n > 0 ? path[n - 1] : car->x;
+        const Cell *to = &state->graph.cells[last];
+        if (to->type != CELL_RING) {
+            continue;
+        }
+        count[to->lane]++;
+        const Cell *from = &state->graph.cells[car->x];
+        bool admission = from->type != CELL_RING || from->lane != to->lane;
+        if (admission && (refused[to->lane] < 0 ||
+                          car->id > state->vehicles[refused[to->lane]].id)) {
+            refused[to->lane] = i;
+        }
+    }
+    bool changed = false;
+    for (int lane = 0; lane < 2; lane++) {
+        if (count[lane] > GIR_RING - 1 && refused[lane] >= 0) {
+            slow_down(state, refused[lane]);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 void gir_arbitrate(State *state) {
     static ConflitDemande claims[MAX_CELLS * PATH_MAX];
     static int owner[MAX_CELLS * PATH_MAX];
@@ -181,6 +297,9 @@ void gir_arbitrate(State *state) {
             }
         }
         if (conflit_arbitrer(claims, n, winner) == 0) {
+            if ((state->params->guarantee || state->params->tolerant) && refuse_admission(state)) {
+                continue;
+            }
             return;
         }
         for (int k = 0; k < n; k++) {
@@ -192,14 +311,7 @@ void gir_arbitrate(State *state) {
             if (!lost[i]) {
                 continue;
             }
-            Vehicle *car = &state->vehicles[i];
-            if (car->change) {
-                car->change = false;
-                state->vnew[i] = car->v_stay;
-            } else {
-                assert(state->vnew[i] > 0);
-                state->vnew[i]--;
-            }
+            slow_down(state, i);
         }
     }
 }
@@ -216,6 +328,10 @@ int gir_move(State *state, int i) {
         int through;
         int nxt = route_next(state, car, c, &through);
         assert(nxt != ROUTE_STOP);
+        const Cell *cell = &state->graph.cells[c];
+        if (cell->type == CELL_RING && cell->lane == 1 && c % GIR_RING == gir_exit_pos(car->dest)) {
+            car->missed++;
+        }
         if (nxt == ROUTE_LEAVE) {
             car->active = false;
             return MOVE_EXITED;

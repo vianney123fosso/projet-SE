@@ -18,6 +18,11 @@ enum {
     CMD_SET_RING_PRIORITY,  /* 0 ou 1, giratoire (R24) */
     CMD_SET_EXIT_LAP,       /* 0 attente, 1 tour (R25) */
     CMD_SET_FOLD_LAP,       /* 0 ou 1 (R68) */
+    CMD_SET_BETA,           /* [0, 1], giratoire */
+    CMD_SET_GARANTIE,       /* 0 ou 1 (R70) */
+    CMD_SET_TOLERANTE,      /* 0 ou 1 (R71) */
+    CMD_SET_ANTIFAMINE,     /* 0 ou 1 (R72) */
+    CMD_SET_REGLE_C3,       /* 0 ou 1 (R46) */
     CMD_STOP,
     CMD_COUNT
 };

@@ -35,6 +35,7 @@ enum { MOVE_ON_ROAD, MOVE_EXITED, MOVE_WRAPPED };
 /* Giratoire : arrivées et destinations, un canal par branche (ids CHANNEL - branche). */
 #define GIR_ARRIVAL_DRAW_ID (UINT64_MAX - 16)
 #define GIR_DEST_DRAW_ID (UINT64_MAX - 32)
+#define PED_ARRIVAL_DRAW_ID (UINT64_MAX - 48)
 
 typedef struct {
     int road_length;     /* L */
@@ -59,6 +60,16 @@ typedef struct {
     bool ring_priority;  /* R24 : on n'entre que si la fenêtre sur la voie extérieure est libre */
     bool exit_lap;       /* R25 : sortie occupée, faux : attendre ; vrai : tour de plus */
     bool fold_lap;       /* R68 : rabattement manqué, faux : attendre ; vrai : tour de plus */
+    /* Piétons et politiques (tâche 10, giratoire). Tout à 0 : témoin sans piétons. */
+    double beta;         /* probabilité d'arrivée piétonne par flux et par pas (R61) */
+    int tau_p;           /* pas par moitié de passage */
+    int q_p;             /* file piétonne maximale par flux */
+    bool guarantee;      /* R70 : G1 (passage) et G2 (K <= N - 1 par voie) */
+    bool tolerant;       /* R71 : G2, G1 relâché, reprise d'une vague bloquée */
+    bool antifamine;     /* R72 : M_p, M_e, ell_max */
+    bool rule_c3;        /* R46, R66 */
+    double tol_eps;
+    int tol_horizon;
 } Params;
 
 /* D14 : état dynamique d'un véhicule (cellule x, vitesse v), augmenté de la voie (portée par la
@@ -78,6 +89,7 @@ typedef struct {
     int v_stay;          /* vitesse s'il reste sur sa voie */
     long amb_seen;       /* ambulance vue derrière à t, 0 : aucune */
     int dest;            /* giratoire : branche de sortie, -1 ailleurs (R21) */
+    int missed;          /* giratoire : rabattements manqués (ell_max, R72) */
 } Vehicle;
 
 #define CELL_FREE (-1)
@@ -87,6 +99,18 @@ typedef struct {
     int head, count;
     uint8_t dest[GIR_QUEUE_MAX];
 } GirQueue;
+
+/* Flux piéton : half 0 au trottoir, 1 ou 2 sur la première ou la seconde moitié. */
+typedef struct {
+    int queue, wave, half, timer, stuck, served, pause;
+} PedFlow;
+
+typedef struct {
+    int arrive, go;      /* proposition du processus de flux, lue par le parent */
+} PedIntent;
+
+/* Contrôles posés par le parent sur une cellule du giratoire. */
+enum { GATE_PED = 1, GATE_TOKEN = 2, GATE_LMAX = 4 };
 
 typedef struct {
     const Params *params;
@@ -104,6 +128,11 @@ typedef struct {
     GirQueue gq[GIR_FILES];  /* giratoire : file 2 * branche + voie */
     int entered[GIR_FILES];  /* emplacements entrés au dernier pas */
     int entered_count;
+    PedFlow ped[PED_FLOWS];
+    PedIntent ped_intent[PED_FLOWS];
+    long ped_arrivals, ped_crossed, ped_lost;
+    uint8_t gate[GIR_CELLS];
+    int entry_wait[GIR_FILES];
     long next_id;
     long arrivals, entries, exits, lost;
     long passages;       /* véhicules franchissant la limite de sortie ou de tour */

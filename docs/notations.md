@@ -64,3 +64,21 @@ Nature : **paramètre** (fixé avant la simulation), **état** (évolue), **obse
 | voie | portée par la cellule | état | — |
 | véhicule rangé, ambulance cédée | `displaced`, `yield_to` | état | —, id |
 | temps de parcours de l'ambulance (entrée → sortie) | `mesure_ambulance` | observable | pas |
+
+## Tâche 10 : piétons et politiques
+
+| Symbole / nom | Sens | Classe | Unité |
+|---|---|---|---|
+| β (`beta`) | probabilité d'arrivée piétonne par flux et par pas | paramètre | — |
+| τ_p (`tau_p`) | durée d'occupation d'une moitié de passage | paramètre | pas |
+| Q_p (`q_p`) | file piétonne maximale par flux | paramètre | piéton |
+| ε, H (`tol_eps`, `tol_horizon`) | seuil de risque et horizon de la version tolérante | paramètre | —, pas |
+| M_p, M_e, ℓ_max | quotas et seuil d'anti-famine | paramètre | piéton, pas, rabattement |
+| `half`, `wave`, `queue` (par flux) | moitié occupée, piétons engagés, en attente | état | —, piéton |
+| `missed`, `entry_wait` | rabattements manqués, attente à la ligne d'entrée | état | —, pas |
+| `ring_int`, `ring_ext` | véhicules sur chaque voie d'anneau | observable | véhicule |
+
+Entrée au giratoire (audit de la tâche 10, α = 1, p = 0, priorité à l'anneau) : débit
+≈ 1,3 sortie/pas et anneau peu occupé. Cause : R24 exige v_max + 1 = 6 cellules libres de la
+voie extérieure, y compris des véhicules qui vont sortir ; ce n'est pas un défaut du code.
+

@@ -35,6 +35,10 @@ void metrics_at(const Source *source, long index, Metrics *out) {
         occupied += !ring_only || topo->cells[car->cell].kind == CELL_RING;
     }
     out->occupancy = cells > 0 ? (double)occupied / cells : 0.0;
+    if (ring_only && cells > 0) {
+        out->occ_int = 2.0 * obs->ring_int / cells;
+        out->occ_ext = 2.0 * obs->ring_ext / cells;
+    }
     out->speed = obs->count > 0 ? (double)speed / obs->count : 0.0;
 }
 
@@ -47,6 +51,11 @@ static double observed(const Observation *obs, int type) {
     case CMD_SET_RING_PRIORITY: return (obs->switches & OBS_SW_RING_PRIORITY) != 0;
     case CMD_SET_EXIT_LAP: return (obs->switches & OBS_SW_EXIT_LAP) != 0;
     case CMD_SET_FOLD_LAP: return (obs->switches & OBS_SW_FOLD_LAP) != 0;
+    case CMD_SET_BETA: return obs->beta;
+    case CMD_SET_GARANTIE: return (obs->switches & OBS_SW_GUARANTEE) != 0;
+    case CMD_SET_TOLERANTE: return (obs->switches & OBS_SW_TOLERANT) != 0;
+    case CMD_SET_ANTIFAMINE: return (obs->switches & OBS_SW_ANTIFAMINE) != 0;
+    case CMD_SET_REGLE_C3: return (obs->switches & OBS_SW_C3) != 0;
     default: return 0.0;
     }
 }
@@ -69,7 +78,12 @@ bool controls_available(const ObsTopology *topo, int type) {
     case CMD_SET_GAMMA: return !topo->ring && !gir && topo->lanes == 2;
     case CMD_SET_RING_PRIORITY:
     case CMD_SET_EXIT_LAP:
-    case CMD_SET_FOLD_LAP: return gir;
+    case CMD_SET_FOLD_LAP:
+    case CMD_SET_BETA:
+    case CMD_SET_GARANTIE:
+    case CMD_SET_TOLERANTE:
+    case CMD_SET_ANTIFAMINE:
+    case CMD_SET_REGLE_C3: return gir;
     default: return false;
     }
 }
@@ -78,6 +92,7 @@ double controls_next(const ObsTopology *topo, int type, double value, int direct
     double step, max = 1.0;
     switch (type) {
     case CMD_SET_ALPHA:
+    case CMD_SET_BETA:
     case CMD_SET_P: step = 0.05; break;
     case CMD_SET_GAMMA: step = 0.01; break;
     case CMD_SET_QMAX: step = 1.0; max = topo->branches > 0 ? GIR_QUEUE_MAX : CMD_QMAX_MAX; break;

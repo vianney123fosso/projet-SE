@@ -17,6 +17,9 @@ static inline int gir_exit_cell(int file, int i) {
 static inline int gir_exit_pos(int branch) { return branch * GIR_S; }
 static inline int gir_entry_pos(int branch) { return branch * GIR_S + 1; }
 
+/* Véhicules sur la voie lane de l'anneau. */
+int gir_lane_count(const State *state, int lane);
+
 void gir_compute(State *state, int i, double u);
 void gir_arbitrate(State *state);
 int gir_move(State *state, int i);

@@ -23,6 +23,8 @@ typedef struct {
     pid_t pid[MAX_VEHICLES];          /* processus de chaque emplacement actif */
     sem_t go[MAX_VEHICLES];           /* parent -> véhicule de l'emplacement s (D25) */
     sem_t done;                       /* véhicules -> parent (D25) */
+    pid_t ped_pid[PED_FLOWS];         /* processus des 2n flux piétons (giratoire) */
+    sem_t ped_go[PED_FLOWS];          /* parent -> flux */
     int finish;                       /* 1 : les véhicules doivent se terminer */
     int alive;                        /* processus véhicules créés et pas encore attendus */
     long fork_failures;               /* echecs_fork */

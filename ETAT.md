@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-30 (tâche 9)
+Dernière mise à jour : 2026-12-30 (tâche 10)
 
 ## Où on en est
 
@@ -103,6 +103,26 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
   racine dans `docs/archives/`.
 
 ## En cours
+
+Tâche 10 (non commitée) : piétons (8 flux, `src/modele/pietons.c`), `--garantie`, `--tolerante`,
+`--antifamine`, `--regle-c3`, `-b`, observations version 4, passages et badges dans `visu/`,
+`make check-tache10`, `make demo-soutenance`. `make check` OK dans les trois modes,
+`check-tache10` OK en normal, `make visu` OK ; rendu vérifié sur images (fenêtre cachée), ni la
+fenêtre interactive ni `demo-soutenance` essayées. `docs/journal_rapport.md` absent du dépôt.
+Mesuré (β = 0,15, α = 0,6, 20 000 pas) : témoin bloqué (moins de 100 sorties), G1 + G2 environ
+19 500 sorties.
+Interprétations provisoires à valider par Vianney :
+- un flux par sens et par branche (S→E, E→S) ; τ_p = 3 pas par moitié ; une vague prend toute la
+  file ; des flux opposés partagent une moitié ;
+- G1 : une vague S→E n'entre que si E est libre et réserve les deux moitiés ; sans G1, la seconde
+  moitié n'est réservée qu'au bout de la première ;
+- G2 : K ≤ N − 1 sur chaque voie (dernière admission refusée, plus grand id) ;
+- tolérante : risque = 1 si le véhicule sur E est bloqué, p^H s'il peut avancer ; ε = 0,01 non
+  fixé par R77 ; après H pas bloquée, la vague revient au trottoir (ajout de la fiche) ;
+- M_p : après M_p piétons, pause de τ_p pas ; M_e : jeton après M_e pas à la ligne, qui retient
+  l'anneau et lève la fenêtre ; ℓ_max : cellule extérieure voisine retenue ; les deux retenues
+  sont suspendues si la voie n'a plus deux places ;
+- C3 appliquée aux deux moitiés ; `--tolerante 1` l'emporte sur le G1 strict de `--garantie`.
 
 Tâche 9 (non commitée) : `-T 0`, commandes en direct (`--cmd-fd`, `src/obs/cmdbus.c`), observations
 version 3, tableau de bord (D) et graphes (H) dans `visu/`, `make check-tache9`, `make demo-live`,

@@ -110,6 +110,24 @@ bool cmd_apply(Params *params, const CmdMsg *msg) {
           : msg->type == CMD_SET_EXIT_LAP    ? &params->exit_lap
                                              : &params->fold_lap) = v >= 0.5;
         return true;
+    case CMD_SET_BETA:
+        if (!params->giratoire) {
+            return false;
+        }
+        params->beta = clamp(v, 1.0);
+        return true;
+    case CMD_SET_GARANTIE:
+    case CMD_SET_TOLERANTE:
+    case CMD_SET_ANTIFAMINE:
+    case CMD_SET_REGLE_C3:
+        if (!params->giratoire) {
+            return false;
+        }
+        *(msg->type == CMD_SET_GARANTIE     ? &params->guarantee
+          : msg->type == CMD_SET_TOLERANTE  ? &params->tolerant
+          : msg->type == CMD_SET_ANTIFAMINE ? &params->antifamine
+                                            : &params->rule_c3) = v >= 0.5;
+        return true;
     default:
         return false;
     }
@@ -118,6 +136,8 @@ bool cmd_apply(Params *params, const CmdMsg *msg) {
 const char *cmd_name(int type) {
     static const char *const names[CMD_COUNT] = {"?",     "alpha",             "p",
                                                  "gamma", "q_max",             "priorite_anneau",
-                                                 "sortie_tour", "rabattement", "stop"};
+                                                 "sortie_tour", "rabattement", "beta",
+                                                 "garantie", "tolerante", "antifamine",
+                                                 "regle_c3", "stop"};
     return type > 0 && type < CMD_COUNT ? names[type] : names[0];
 }

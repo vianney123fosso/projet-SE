@@ -6,6 +6,7 @@
 #define _DEFAULT_SOURCE /* MAP_ANONYMOUS ; inclut les interfaces POSIX 2008 */
 
 #include "se/proc.h"
+#include "modele/pietons.h"
 #include "obs/cmdbus.h"
 #include <assert.h>
 #include <errno.h>
@@ -73,6 +74,30 @@ static void vehicle_loop(Shared *shared, int s) {
     }
 }
 
+/* [CODE CRITIQUE SE : Processus de flux piéton, propositions sans écriture partagée — R61, R65]
+ * Problème : 2n processus lisent l'état commun pour décider ; s'ils écrivaient les passages
+ *   eux-mêmes, deux flux et les véhicules seraient en course.
+ * Mécanisme : après les deux phases des véhicules, le parent poste ped_go[f] ; le flux f
+ *   n'écrit que ped_intent[f] puis poste done ; le parent attend les 2n propositions avant de
+ *   les valider seul (gir_controls).
+ * Invariant garanti : un seul écrivain par donnée ; même résultat que sim (D28).
+ * Paramètre clé : PED_FLOWS (voir include/config.h)
+ */
+static void ped_loop(Shared *shared, int f) {
+    for (;;) {
+        if (wait_sem(&shared->ped_go[f]) != 0) {
+            _exit(2);
+        }
+        if (shared->finish) {
+            _exit(0);
+        }
+        ped_compute(&shared->state, f);
+        if (post_sem(&shared->done) != 0) {
+            _exit(2);
+        }
+    }
+}
+
 /* [CODE CRITIQUE SE : Création d'un processus véhicule et garde-fou parent mort — D23, R18]
  * Problème : créer un processus dédié par véhicule sans dupliquer les tampons stdio ni laisser
  *   de processus orphelin bloqué si le parent meurt brutalement.
@@ -82,7 +107,7 @@ static void vehicle_loop(Shared *shared, int s) {
  *   est remonté (-1) sans corrompre la simulation.
  * Paramètre clé : MAX_VEHICLES (voir include/config.h)
  */
-static int spawn(Shared *shared, int slot) {
+static pid_t fork_child(void) {
     if (fflush(NULL) != 0) {
         perror("fflush");
         return -2;
@@ -99,11 +124,67 @@ static int spawn(Shared *shared, int slot) {
         }
         signal(SIGINT, SIG_IGN);
         cmd_close_in_vehicle();   /* R65 : le tube de commande est au parent seul */
+    }
+    return pid;
+}
+
+/* 0, -1 si fork échoue, -2 sur une autre erreur. */
+static int spawn(Shared *shared, int slot) {
+    pid_t pid = fork_child();
+    if (pid < 0) {
+        return (int)pid;
+    }
+    if (pid == 0) {
         vehicle_loop(shared, slot);
     }
     shared->pid[slot] = pid;
     shared->alive++;
     return 0;
+}
+
+/* Les processus de flux naissent au premier pas, après le lancement de l'affichage (D33). */
+static int spawn_peds(Shared *shared) {
+    for (int f = 0; f < PED_FLOWS; f++) {
+        if (shared->ped_pid[f] > 0) {
+            continue;
+        }
+        pid_t pid = fork_child();
+        if (pid < 0) {
+            return -1;
+        }
+        if (pid == 0) {
+            ped_loop(shared, f);
+        }
+        shared->ped_pid[f] = pid;
+    }
+    return 0;
+}
+
+/* Attend les processus de flux (tués d'abord si kill_first). */
+static int stop_peds(Shared *shared, bool kill_first) {
+    int status = 0;
+    for (int f = 0; f < PED_FLOWS; f++) {
+        pid_t pid = shared->ped_pid[f];
+        if (pid <= 0) {
+            continue;
+        }
+        if (kill_first) {
+            kill(pid, SIGKILL);
+        } else if (post_sem(&shared->ped_go[f]) != 0) {
+            status = -1;
+        }
+        int code;
+        pid_t r;
+        do {
+            r = waitpid(pid, &code, 0);
+        } while (r < 0 && errno == EINTR);
+        if (!kill_first && (r < 0 || !WIFEXITED(code) || WEXITSTATUS(code) != 0)) {
+            fprintf(stderr, "erreur : processus piéton %d terminé anormalement\n", (int)pid);
+            status = -1;
+        }
+        shared->ped_pid[f] = 0;
+    }
+    return status;
 }
 
 static int reap(Shared *shared, int slot) {
@@ -157,6 +238,14 @@ Shared *proc_create(const Params *params) {
             return NULL;
         }
     }
+    for (int f = 0; f < PED_FLOWS; f++) {
+        shared->ped_pid[f] = 0;
+        if (sem_init(&shared->ped_go[f], 1, 0) != 0) {
+            perror("sem_init");
+            munmap(shared, sizeof *shared);
+            return NULL;
+        }
+    }
     if (sem_init(&shared->done, 1, 0) != 0) {
         perror("sem_init");
         munmap(shared, sizeof *shared);
@@ -187,8 +276,15 @@ int proc_start(Shared *shared) {
     return 0;
 }
 
-/* Contrôle des véhicules attendus après expiration d'une tranche (D31). */
+/* Contrôle des processus attendus après expiration d'une tranche (D31). */
 static int check_vehicles(Shared *shared) {
+    for (int f = 0; f < PED_FLOWS; f++) {
+        if (shared->ped_pid[f] > 0 && waitpid(shared->ped_pid[f], NULL, WNOHANG) > 0) {
+            fprintf(stderr, "panne : processus piéton %d terminé\n", (int)shared->ped_pid[f]);
+            shared->ped_pid[f] = 0;
+            return -1;
+        }
+    }
     for (int s = 0; s < params_cells(&shared->params); s++) {
         pid_t pid = shared->pid[s];
         if (pid <= 0) {
@@ -262,6 +358,21 @@ static int wait_done(Shared *shared) {
     }
 }
 
+static int ped_round(Shared *shared) {
+    for (int f = 0; f < PED_FLOWS; f++) {
+        if (post_sem(&shared->ped_go[f]) != 0) {
+            return -1;
+        }
+    }
+    for (int f = 0; f < PED_FLOWS; f++) {
+        if (wait_done(shared) != 0) {
+            return -1;
+        }
+    }
+    gir_controls(&shared->state);
+    return 0;
+}
+
 static int run_phase(Shared *shared, const bool *was_active, int count) {
     for (int s = 0; s < params_cells(&shared->params); s++) {
         if (was_active[s] && post_sem(&shared->go[s]) != 0) {
@@ -290,6 +401,10 @@ int proc_step(Shared *shared) {
         count += was_active[s];
     }
     assert(shared->alive == count);
+
+    if (shared->params.giratoire && spawn_peds(shared) != 0) {
+        return -1;
+    }
 
     step_begin(state);
     if (run_phase(shared, was_active, count) != 0) {
@@ -334,13 +449,16 @@ int proc_step(Shared *shared) {
         }
     }
     assert(shared->alive == state_active_count(state));
-    return 0;
+    return shared->params.giratoire ? ped_round(shared) : 0;
 }
 
 void proc_release(Shared *shared) {
     assert(shared != NULL);
     for (int s = 0; s < params_cells(&shared->params); s++) {
         sem_destroy(&shared->go[s]);
+    }
+    for (int f = 0; f < PED_FLOWS; f++) {
+        sem_destroy(&shared->ped_go[f]);
     }
     sem_destroy(&shared->done);
     if (munmap(shared, sizeof *shared) != 0) {
@@ -350,6 +468,7 @@ void proc_release(Shared *shared) {
 
 void proc_kill_vehicles(Shared *shared) {
     assert(shared != NULL);
+    stop_peds(shared, true);
 
     for (int s = 0; s < params_cells(&shared->params); s++) {
         if (shared->pid[s] > 0) {
@@ -373,6 +492,7 @@ int proc_stop_vehicles(Shared *shared) {
     int status = 0;
 
     shared->finish = 1;
+    status = stop_peds(shared, false);
     for (int s = 0; s < n; s++) {
         if (state->vehicles[s].active && shared->pid[s] > 0 && post_sem(&shared->go[s]) != 0) {
             status = -1;

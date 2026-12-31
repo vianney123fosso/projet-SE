@@ -63,6 +63,14 @@ static void print_observation(const Observation *obs, bool model_only, int lanes
             printf(">%" PRId32, car->dest);
         }
     }
+    if (branches > 0 && (obs->beta > 0.0 || obs->ped_crossed > 0)) {
+        printf(" ; pietons traverses=%" PRId64 " perdus=%" PRId64 " int=%d ext=%d", obs->ped_crossed,
+               obs->ped_lost, (int)obs->ring_int, (int)obs->ring_ext);
+        for (int f = 0; f < PED_FLOWS; f++) {
+            printf(" %d:%d:%d", (int)obs->ped_queue[f], (int)obs->ped_wave[f],
+                   (int)obs->ped_half[f]);
+        }
+    }
     if (show_settings) {
         printf(" ; alpha=%g p=%g gamma=%g q_max=%d interrupteurs=%d", obs->alpha, obs->p,
                obs->gamma, (int)obs->queue_max, (int)obs->switches);
