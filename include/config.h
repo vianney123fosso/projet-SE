@@ -58,6 +58,9 @@
 #define PED_QUEUE_LIMIT 1000       /* borne de --q-p */
 #define PED_STEPS_LIMIT 100        /* borne de --tau-p et --horizon */
 
+/* Nombre de pas à l'arrêt à partir duquel un véhicule est dit en famine (tâche 11). */
+#define FAMINE_WAIT_STEPS 10
+
 /* Commandes en direct (tâche 9) : borne de Q_max hors giratoire, et avance maximale du parent sur
    l'affichage en mode continu (-T 0), pour qu'un réglage se voie aussitôt. */
 #define CMD_QMAX_MAX 1000

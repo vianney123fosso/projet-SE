@@ -72,6 +72,9 @@ static int run(Params params, int steps, bool progress) {
 
 static void test_safety(void) {
     for (int mask = 0; mask < 16; mask++) {
+        if ((mask & 3) == 3) {
+            continue;   /* garantie et tolérante s'excluent (tâche 11) */
+        }
         Params params = base();
         params.guarantee = mask & 1;
         params.tolerant = mask & 2;
@@ -208,8 +211,9 @@ int main(void) {
     test_tolerant(false);
     test_tolerant(true);
     test_antifamine();
-    for (int mask = 0; mask < 16; mask += 5) {
-        test_equivalence(mask);
+    static const int masks[] = {0, 5, 10, 14};   /* jamais garantie et tolérante ensemble */
+    for (int k = 0; k < 4; k++) {
+        test_equivalence(masks[k]);
     }
     return check_report("test_tache10");
 }

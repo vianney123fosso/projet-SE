@@ -38,7 +38,7 @@ static void usage(const char *prog) {
             "     -a : une arrivée au plus par branche et par pas ; -q : borne par file\n"
             "  piétons et politiques (avec --giratoire) : -b beta (arrivée par flux et par pas,\n"
             "     défaut 0) ; --tau-p pas ; --q-p file ; --garantie 0|1 (G1 + G2) ;\n"
-            "     --tolerante 0|1 [--epsilon e --horizon H] ; --antifamine 0|1 ; --regle-c3 0|1\n"
+            "     --tolerante 0|1 [--epsilon e --horizon H] (exclut --garantie 1) ; --antifamine 0|1 ; --regle-c3 0|1\n"
             "  -T 0 : sans limite de pas (Ctrl-C, fermeture de l'affichage ou commande d'arrêt) ;\n"
             "     avec -g, les CSV ne gardent que la ligne finale, sauf --trace\n",
             prog);
@@ -273,6 +273,8 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     require(params->giratoire || (!seen_ped && !seen_policy),
             "les options des piétons et des politiques demandent --giratoire");
     require(!seen_witness || !seen_policy, "--temoin exclut les politiques");
+    require(!(params->guarantee && params->tolerant),
+            "--garantie 1 et --tolerante 1 s'excluent : G1 strict (R70) ou tolérante (R71)");
     require(params->beta >= 0.0 && params->beta <= 1.0, "-b doit être entre 0 et 1");
     require(params->tau_p >= 1 && params->tau_p <= PED_STEPS_LIMIT, "--tau-p hors limites");
     require(params->tol_horizon >= 1 && params->tol_horizon <= PED_STEPS_LIMIT,

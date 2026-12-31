@@ -4,7 +4,7 @@ Blocs `[CODE CRITIQUE SE]` du code, pour la soutenance. Retrouver : `grep -rn "C
 
 | Fichier | Fonction | Décision | Rôle |
 |---|---|---|---|
-| `src/obs/cmdbus.c` | `cmd_open` (canal de commande) | R65, D26 | Réglages en direct : tube non bloquant lu par le parent seul en début de pas |
+| `src/obs/cmdbus.c` | `cmd_open` (canal de commande) | R65, D26 | Réglages en direct : tube non bloquant lu par le parent seul en début de pas ; `cmd_apply` rend `garantie` et `tolerante` exclusives |
 | `src/obs/obsbus.c` | `create_segment` | D34 | Segment d'observation anonyme et isolation des véhicules |
 | `src/obs/obsbus.c` | `bus_launch` | D34, D38 | Lancement du consommateur et remontée d'erreur exec via tube |
 | `src/obs/obsbus.c` | `bus_publish` | D36, D38 | Publication bornée producteur-consommateur |

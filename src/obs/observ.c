@@ -1,4 +1,4 @@
-/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 4).
+/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 5).
  * Décisions : D35, D40.
  * Invariants : structures mises à zéro avant remplissage, aucun padding caché.
  * Fonctions clés : topology_build, obs_build, obs_writer_*, obs_reader_*.
@@ -50,6 +50,13 @@ static int compare_by_id(const void *a, const void *b) {
     return (va->id > vb->id) - (va->id < vb->id);
 }
 
+static VehState dynamic_state(const Vehicle *car) {
+    if (car->v >= 2) {
+        return VEH_ST_FLUID;
+    }
+    return car->v == 0 && car->wait_steps >= FAMINE_WAIT_STEPS ? VEH_ST_FAMINE : VEH_ST_SLOW;
+}
+
 void obs_build(Observation *obs, const State *state, int processes) {
     assert(obs != NULL && state != NULL);
 
@@ -83,7 +90,7 @@ void obs_build(Observation *obs, const State *state, int processes) {
     obs->ped_crossed = state->ped_crossed;
     obs->ped_lost = state->ped_lost;
 
-    int count = 0, moving = 0;
+    int count = 0, on_lane[2] = {0, 0}, moving[2] = {0, 0};
     for (int i = 0; i < params_cells(state->params); i++) {
         const Vehicle *car = &state->vehicles[i];
         if (car->active) {
@@ -92,23 +99,30 @@ void obs_build(Observation *obs, const State *state, int processes) {
             obs->vehicles[count].v = car->v;
             obs->vehicles[count].lane = state->graph.cells[car->x].lane;
             obs->vehicles[count].dest = car->dest;
-            obs->vehicles[count].wait_steps = 0;
+            obs->vehicles[count].wait_steps = car->wait_steps;
             obs->vehicles[count].flags =
                 (car->cls == VEH_CLASS_AMBULANCE ? OBS_VEH_AMBULANCE : 0) |
-                (car->displaced ? OBS_VEH_YIELDING : 0);
+                (car->displaced ? OBS_VEH_YIELDING : 0) |
+                ((int)dynamic_state(car) << OBS_VEH_STATE_SHIFT);
             const Cell *cell = &state->graph.cells[car->x];
             if (params->giratoire && cell->type == CELL_RING) {
-                if (cell->lane == 0) {
-                    obs->ring_ext++;
-                } else {
-                    obs->ring_int++;
-                    moving += car->v > 0;
-                }
+                on_lane[cell->lane]++;
+                moving[cell->lane] += car->v > 0;
             }
             count++;
         }
     }
-    obs->inner_cycle = params->giratoire && obs->ring_int == GIR_RING && moving == 0;
+    obs->ring_ext = on_lane[0];
+    obs->ring_int = on_lane[1];
+    obs->inner_cycle = params->giratoire && on_lane[1] == GIR_RING && moving[1] == 0;
+    /* Interblocage : tous les véhicules d'une voie pleine et à l'arrêt. */
+    for (int k = 0; k < count && params->giratoire; k++) {
+        const Cell *cell = &state->graph.cells[obs->vehicles[k].cell];
+        if (cell->type == CELL_RING && on_lane[cell->lane] == GIR_RING && moving[cell->lane] == 0) {
+            obs->vehicles[k].flags = (obs->vehicles[k].flags & ~OBS_VEH_STATE_MASK) |
+                                     ((int)VEH_ST_DEADLOCK << OBS_VEH_STATE_SHIFT);
+        }
+    }
     /* L'ordre des emplacements de la réserve n'est pas celui des id. */
     qsort(obs->vehicles, (size_t)count, sizeof obs->vehicles[0], compare_by_id);
     obs->count = count;

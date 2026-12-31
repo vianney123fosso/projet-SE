@@ -70,6 +70,7 @@ void params_check(const Params *params) {
     assert(params->beta >= 0.0 && params->beta <= 1.0);
     assert(params->giratoire || (params->beta == 0.0 && !params->guarantee && !params->tolerant &&
                                  !params->antifamine && !params->rule_c3));
+    assert(!(params->guarantee && params->tolerant));
     assert(params->tau_p >= 1 && params->q_p >= 0 && params->tol_horizon >= 1);
     assert(!params->giratoire ||
            (params->lanes == 2 && !params->ring && params->start == START_EMPTY &&
@@ -171,6 +172,7 @@ int state_activate(State *state, int x, int v) {
             state->vehicles[i].id = state->next_id++;
             state->vehicles[i].x = x;
             state->vehicles[i].v = v;
+            state->vehicles[i].wait_steps = 0;
             state->vehicles[i].active = true;
             state->vehicles[i].cls = VEH_CLASS_NORMAL;
             state->vehicles[i].injected = false;
@@ -517,6 +519,8 @@ int vehicle_move(State *state, int i) {
     assert(state != NULL);
     Vehicle *car = &state->vehicles[i];
     assert(car->active);
+    /* vnew[i] est la vitesse définitive du pas (après arbitrage). */
+    car->wait_steps = state->vnew[i] == 0 ? car->wait_steps + 1 : 0;
     if (state->params->giratoire) {
         return gir_move(state, i);
     }

@@ -30,7 +30,7 @@ compare_obs() {
         cmp "$ref/trace.csv" "$tmp/obs/trace.csv" &&
             cmp "$ref/compteurs.csv" "$tmp/obs/compteurs.csv" ||
             { echo "[$*] ./$exe : -r modifie les CSV" >&2; return 1; }
-        "$BIN/obs_dump" --modele "$tmp/obs/$exe.obs" > "$tmp/obs/$exe.txt" ||
+        "$BIN/obs_dump" --modele --etats "$tmp/obs/$exe.obs" > "$tmp/obs/$exe.txt" ||
             { echo "[$*] obs_dump refuse le fichier de ./$exe" >&2; return 1; }
         rm -f "$tmp/obs/$exe.obs"
     done

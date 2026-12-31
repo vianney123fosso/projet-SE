@@ -1,4 +1,4 @@
-# Format des observations, version 4
+# Format des observations, version 5
 
 Décision D35. Structures et tailles : `include/obs/observ.h`. Le même
 format sert en mémoire (tampon partagé) et dans les fichiers `.obs` (option `-r`).
@@ -58,7 +58,7 @@ Les coordonnées sont en unités de cellule. Elles ne servent qu'au dessin.
 | `inner_cycle`, `pad3` | `int32` × 2 | 1 : voie intérieure pleine et à l'arrêt ; 0 |
 | `ped_queue[8]`, `ped_wave[8]`, `ped_half[8]` | `int32` × 24 | par flux : en file, en traversée, moitié occupée (0, 1, 2) |
 | `ped_crossed`, `ped_lost` | `int64` × 2 | piétons traversés, perdus |
-| `vehicles[count]` | `count` × 32 octets | `id` (`int64`), puis `cell`, `v`, `lane`, `dest`, `wait_steps`, `flags` (`int32`), par `id` croissant ; `lane` = 0, `dest` = −1, les deux derniers à 0 |
+| `vehicles[count]` | `count` × 32 octets | `id` (`int64`), puis `cell`, `v`, `lane`, `dest`, `wait_steps`, `flags` (`int32`), par `id` croissant ; `lane` = 0 et `dest` = −1 sur la route à une voie ; `wait_steps` : pas consécutifs à v = 0 ; `flags` : 2 (ambulance), 4 (rangé), bits 8 et 9 : état dynamique (0 `FLUID` v ≥ 2 ; 1 `SLOW` v = 1, ou v = 0 depuis moins de 10 pas ; 2 `FAMINE` v = 0 depuis 10 pas ou plus ; 3 `DEADLOCK` : voie d'anneau pleine et à l'arrêt) |
 
 `processes` est le seul champ qui diffère entre `sim` et `sim_proc` pour les mêmes paramètres
 et la même graine (D28).

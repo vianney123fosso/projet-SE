@@ -13,14 +13,23 @@
 #include <stdint.h>
 #include <stdio.h>
 
-/* Format des observations, version 4 (D35, tâche 9) : docs/format_observation.md. */
+/* Format des observations, version 5 (D35, tâche 11) : docs/format_observation.md. */
 #define OBS_MAGIC   0x3153424Fu   /* "OBS1" en mémoire, petit-boutiste */
-#define OBS_VERSION 4
+#define OBS_VERSION 5
 
 enum { OBS_LAST = 1 };                          /* drapeau du marqueur de fin */
 enum { OBS_SW_RING_PRIORITY = 1, OBS_SW_EXIT_LAP = 2, OBS_SW_FOLD_LAP = 4,
        OBS_SW_GUARANTEE = 8, OBS_SW_TOLERANT = 16, OBS_SW_ANTIFAMINE = 32, OBS_SW_C3 = 64 };  /* switches */
 enum { OBS_VEH_AMBULANCE = 2, OBS_VEH_YIELDING = 4 };   /* drapeaux d'un véhicule */
+/* État dynamique (tâche 11), dans les bits 8 à 10 de ObsVehicle.flags : lire par obs_veh_state. */
+typedef enum {
+    VEH_ST_FLUID,       /* v >= 2 */
+    VEH_ST_SLOW,        /* v = 1, ou v = 0 depuis moins de FAMINE_WAIT_STEPS pas */
+    VEH_ST_FAMINE,      /* v = 0 depuis au moins FAMINE_WAIT_STEPS pas */
+    VEH_ST_DEADLOCK     /* voie d'anneau pleine et entièrement à l'arrêt */
+} VehState;
+#define OBS_VEH_STATE_SHIFT 8
+#define OBS_VEH_STATE_MASK (3 << OBS_VEH_STATE_SHIFT)
 enum {                                          /* causes de fin */
     OBS_END_NONE = 0,
     OBS_END_NORMAL = 1,
@@ -69,6 +78,10 @@ typedef struct {
 } Observation;
 
 #define OBS_HEADER_SIZE offsetof(Observation, vehicles)
+
+static inline VehState obs_veh_state(const ObsVehicle *car) {
+    return (VehState)((car->flags & OBS_VEH_STATE_MASK) >> OBS_VEH_STATE_SHIFT);
+}
 
 /* Tailles sous Linux x86-64 avec gcc : un remplissage caché casserait la compilation. */
 static_assert(sizeof(ObsCell) == 32, "taille de ObsCell");

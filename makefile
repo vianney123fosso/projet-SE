@@ -46,7 +46,7 @@ TESTS    := $(addprefix $(BUILD)/,test_tirage test_v5 test_v6 test_v7 test_v8 te
 CHECK_SCRIPTS := tools/compare_phases.sh tests/mort_vehicule.sh tests/mort_parent.sh \
                  tests/v14_interruption.sh tests/interruption_sim.sh \
                  tests/interruption_obs.sh tests/ressource_observable.sh \
-                 tests/source_directe.sh tests/continu.sh
+                 tests/source_directe.sh tests/continu.sh tests/verrouillage.sh
 
 # À la racine du dépôt : liens vers build/normal, pour l'usage habituel (./sim).
 LINKS := sim sim_proc obs_dump
@@ -58,7 +58,7 @@ VISU_HDRS   := $(wildcard $(VISU)/*.h $(VISU)/render/*.h)
 VISU_LOGIC  := $(addprefix $(BUILD)/visu/,source.o timeline.o layout.o dashboard.o)
 VISU_WINDOW := $(addprefix $(BUILD)/visu/,main.o render/draw.o)
 
-.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 check-tache8 check-tache9 check-tache10 demo-soutenance demo-tache6 demo-tache8 demo-live demo-route2-amb mesure-ambulance
+.PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 check-tache8 check-tache9 check-tache10 check-tache11 campagne demo-soutenance demo-tache6 demo-tache8 demo-live demo-route2-amb mesure-ambulance
 
 # sim : version séquentielle (tâche 2, référence). sim_proc : un processus par véhicule (tâche 3).
 all: $(PROGS)
@@ -229,6 +229,25 @@ demo-soutenance: all visu
 	mkdir -p build/demo-soutenance
 	./sim_proc --giratoire -T 0 --garantie 1 --priorite-anneau 1 --antifamine 1 -a 0.6 -b 0.15 \
 	    -o build/demo-soutenance -g visu/visu > /dev/null
+
+# Tâche 11 : verrou des politiques, états d'attente, équivalence, campagne rapide (hors donnees/,
+# pour ne pas écraser une campagne complète).
+TACHE11_TESTS := $(addprefix $(BUILD)/,test_cmdbus test_observ test_visu test_tache10)
+CAMPAGNE_BINS := $(addprefix $(BUILD)/,sim sim_proc campagne mesure_ambulance)
+
+$(BUILD)/campagne: $(BUILD)/campagne.o $(BUILD)/cli.o $(LIB_OBJS)
+	$(LINK) $^ $(LDLIBS) -o $@
+
+check-tache11: $(PROGS) $(TACHE11_TESTS) $(CAMPAGNE_BINS)
+	@for t in $(TACHE11_TESTS); do ./$$t || { echo "ÉCHEC : $$t" >&2; exit 1; }; done
+	BIN=$(BUILD) tests/verrouillage.sh
+	BIN=$(BUILD) SORTIE=build/check-tache11 scripts/campagne_mesures.sh --rapide
+	@test -s build/check-tache11/resume_campagne.csv
+	@echo "make check-tache11 ($(MODE)) : OK"
+
+# Campagne complète (30 graines, R77) ; CAMPAGNE_OPT=--rapide pour 5 graines.
+campagne: $(CAMPAGNE_BINS)
+	BIN=$(BUILD) scripts/campagne_mesures.sh $(CAMPAGNE_OPT)
 
 # Temps de parcours de l'ambulance (CSV sur la sortie standard).
 $(BUILD)/mesure_ambulance: $(BUILD)/mesure_ambulance.o $(LIB_OBJS)

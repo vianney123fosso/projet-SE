@@ -56,6 +56,18 @@ static void test_bounds(void) {
     CHECK(!apply(&params, CMD_SET_RING_PRIORITY, 1), "réglage du giratoire sur route");
 }
 
+/* G1 strict et tolérante s'excluent (tâche 11). */
+static void test_exclusion(void) {
+    Params params = gir();
+    CHECK(apply(&params, CMD_SET_GARANTIE, 1) && params.guarantee && !params.tolerant, "garantie");
+    CHECK(apply(&params, CMD_SET_TOLERANTE, 1) && params.tolerant && !params.guarantee,
+          "tolérante coupe garantie");
+    CHECK(apply(&params, CMD_SET_GARANTIE, 0) && params.tolerant, "coupure sans effet croisé");
+    CHECK(apply(&params, CMD_SET_GARANTIE, 1) && params.guarantee && !params.tolerant,
+          "garantie coupe tolérante");
+    params_check(&params);
+}
+
 /* Réduire Q_max ne retire personne de la file. */
 static void test_queue_reduction(void) {
     Params params = gir();
@@ -110,6 +122,7 @@ static void test_equivalence(void) {
 int main(void) {
     test_pipe();
     test_bounds();
+    test_exclusion();
     test_queue_reduction();
     test_equivalence();
     return check_report("test_cmdbus");

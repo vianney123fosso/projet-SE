@@ -40,6 +40,8 @@ static const char *cause_name(int cause) {
 
 /* --reglages : ajoute les réglages en vigueur à chaque ligne. */
 static bool show_settings = false;
+/* --etats : ajoute à chaque véhicule « :wN:ETAT » (pas à l'arrêt, état dynamique). */
+static bool show_states = false;
 
 /* model_only : champs du modèle seulement, identiques pour sim et sim_proc (D28). */
 static void print_observation(const Observation *obs, bool model_only, int lanes,
@@ -61,6 +63,10 @@ static void print_observation(const Observation *obs, bool model_only, int lanes
         }
         if (branches > 0) {
             printf(">%" PRId32, car->dest);
+        }
+        if (show_states) {
+            static const char *const states[] = {"FLUID", "SLOW", "FAMINE", "DEADLOCK"};
+            printf(":w%" PRId32 ":%s", car->wait_steps, states[obs_veh_state(car)]);
         }
     }
     if (branches > 0 && (obs->beta > 0.0 || obs->ped_crossed > 0)) {
@@ -184,7 +190,7 @@ static int follow(int fd, const char *dir, const TestOptions *options) {
 
 static int usage(const char *program) {
     fprintf(stderr,
-            "usage : %s [--modele] [--reglages] fichier.obs\n"
+            "usage : %s [--modele] [--reglages] [--etats] fichier.obs\n"
             "        %s --fd N --dossier D   (lancé par sim ou sim_proc, option -g)\n"
             "        options de test : --lent, --pause-apres N, --quitter-apres N, --arret-apres N\n",
             program, program);
@@ -213,6 +219,8 @@ int main(int argc, char **argv) {
             model_only = true;
         } else if (strcmp(argv[i], "--reglages") == 0) {
             show_settings = true;
+        } else if (strcmp(argv[i], "--etats") == 0) {
+            show_states = true;
         } else if (strcmp(argv[i], "--lent") == 0) {
             options.slow = true;
         } else if (strcmp(argv[i], "--fd") == 0) {

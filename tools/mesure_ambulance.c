@@ -4,6 +4,7 @@
  * Fonctions clés : run, main.
  */
 #include "modele/sim.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -51,14 +52,20 @@ static void run(const Params *base, Result *result) {
     state_free(&state);
 }
 
-int main(void) {
+/* usage : mesure_ambulance [graines] ; l'écart-type porte sur les moyennes par graine. */
+int main(int argc, char **argv) {
+    int seeds = argc > 1 ? atoi(argv[1]) : MEASURE_SEEDS;
+    if (seeds < 2) {
+        fprintf(stderr, "usage : %s [graines >= 2]\n", argv[0]);
+        return 1;
+    }
     static const double alphas[] = {0.0, 0.1, 0.3, 0.5, 0.7, 0.9};
     static const double brakes[] = {0.0, 0.2, 0.5};
     static const char *const names[] = {"vide", "sans_priorite", "avec_priorite"};
 
     printf("# L=%d v_max=%d chauffe=%d mesure=%d graines=%d (L et alpha provisoires)\n",
-           ROAD_LENGTH_MEASURE, V_MAX_DEFAULT, MEASURE_WARMUP_STEPS, MEASURE_STEPS, MEASURE_SEEDS);
-    printf("scenario,alpha,p,trajets,parcours_moyen,attente_entree_moyenne\n");
+           ROAD_LENGTH_MEASURE, V_MAX_DEFAULT, MEASURE_WARMUP_STEPS, MEASURE_STEPS, seeds);
+    printf("scenario,alpha,p,trajets,parcours_moyen,attente_entree_moyenne,graines,parcours_moyenne_graines,parcours_ecart_type\n");
     for (size_t b = 0; b < sizeof brakes / sizeof brakes[0]; b++) {
         for (size_t a = 0; a < sizeof alphas / sizeof alphas[0]; a++) {
             /* alpha = 0 : route vide ; sinon sans puis avec priorité. */
@@ -71,13 +78,28 @@ int main(void) {
                 params.p = brakes[b];
                 params.priority = s != 1;
                 Result r = {0, 0.0, 0.0};
-                for (uint64_t seed = 1; seed <= MEASURE_SEEDS; seed++) {
-                    params.seed = seed;
-                    run(&params, &r);
+                double sum = 0.0, squares = 0.0;
+                int used = 0;
+                for (int seed = 1; seed <= seeds; seed++) {
+                    params.seed = (uint64_t)seed;
+                    Result one = {0, 0.0, 0.0};
+                    run(&params, &one);
+                    r.trips += one.trips;
+                    r.travel += one.travel;
+                    r.wait += one.wait;
+                    if (one.trips > 0) {
+                        double mean = one.travel / (double)one.trips;
+                        sum += mean;
+                        squares += mean * mean;
+                        used++;
+                    }
                 }
+                double mean = used > 0 ? sum / used : 0.0;
+                double var = used > 1 ? (squares - used * mean * mean) / (used - 1) : 0.0;
                 double n = r.trips > 0 ? (double)r.trips : 1.0;
-                printf("%s,%.2f,%.2f,%ld,%.3f,%.3f\n", names[s], alphas[a], brakes[b], r.trips,
-                       r.travel / n, r.wait / n);
+                printf("%s,%.2f,%.2f,%ld,%.3f,%.3f,%d,%.3f,%.3f\n", names[s], alphas[a], brakes[b],
+                       r.trips, r.travel / n, r.wait / n, used, mean,
+                       var > 0.0 ? sqrt(var) : 0.0);
             }
         }
     }

@@ -22,7 +22,8 @@ static int reader_fd = -1;
  *   seul les lit, en début de pas, pendant que les véhicules attendent leur sémaphore ; chaque
  *   véhicule ferme l'extrémité de lecture héritée.
  * Invariant garanti : les paramètres sont constants pendant un pas ; le parent ne bloque jamais
- *   sur le tube ; les véhicules n'y ont pas accès.
+ *   sur le tube ; les véhicules n'y ont pas accès ; cmd_apply ne laisse jamais G1 strict
+ *   (garantie) et la version tolérante actifs ensemble (tâche 11).
  * Paramètre clé : CMD_QMAX_MAX (voir include/config.h)
  */
 int cmd_open(int fds[2]) {
@@ -127,6 +128,12 @@ bool cmd_apply(Params *params, const CmdMsg *msg) {
           : msg->type == CMD_SET_TOLERANTE  ? &params->tolerant
           : msg->type == CMD_SET_ANTIFAMINE ? &params->antifamine
                                             : &params->rule_c3) = v >= 0.5;
+        /* G1 strict (R70) et tolérante (R71) s'excluent : activer l'une coupe l'autre. */
+        if (v >= 0.5 && msg->type == CMD_SET_GARANTIE) {
+            params->tolerant = false;
+        } else if (v >= 0.5 && msg->type == CMD_SET_TOLERANTE) {
+            params->guarantee = false;
+        }
         return true;
     default:
         return false;

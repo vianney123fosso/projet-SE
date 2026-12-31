@@ -78,6 +78,7 @@ typedef struct {
     long id;
     int x;
     int v;
+    int wait_steps;      /* pas consécutifs à v = 0 (tâche 11) */
     bool active;
     VehicleClass cls;    /* paramètre */
     bool injected;       /* ambulance injectée (rendue à l'attente si fork échoue) */

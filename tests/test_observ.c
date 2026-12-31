@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L /* mkdtemp, popen avec -std=c11 */
 
 #include "check.h"
+#include "modele/giratoire.h"
 #include "obs/feed.h"
 #include <math.h>
 #include <stdlib.h>
@@ -165,6 +166,63 @@ static void test_settings(void) {
     state_free(&state);
 }
 
+/* Attente et état dynamique (tâche 11), puis interblocage d'une voie d'anneau pleine. */
+static void test_states(void) {
+    Params params;
+    params_default(&params);
+    params.road_length = 3;
+    params.alpha = 0.0;
+    State state;
+    state_init(&state, &params);
+    for (int x = 0; x < 3; x++) {
+        state_place(&state, x, 0);
+    }
+    state.vehicles[2].v = 2;
+    grid_rebuild(&state);
+    static Observation obs;
+    obs_build(&obs, &state, 0);
+    CHECK(obs_veh_state(&obs.vehicles[0]) == VEH_ST_SLOW &&
+              obs_veh_state(&obs.vehicles[2]) == VEH_ST_FLUID, "fluide et lent");
+    state.vehicles[0].v = 0;
+    state.vehicles[0].wait_steps = FAMINE_WAIT_STEPS - 1;
+    obs_build(&obs, &state, 0);
+    CHECK(obs_veh_state(&obs.vehicles[0]) == VEH_ST_SLOW, "sous le seuil de famine");
+    state.vehicles[0].wait_steps = FAMINE_WAIT_STEPS;
+    obs_build(&obs, &state, 0);
+    CHECK(obs_veh_state(&obs.vehicles[0]) == VEH_ST_FAMINE &&
+              obs.vehicles[0].wait_steps == FAMINE_WAIT_STEPS, "famine");
+    state_free(&state);
+
+    /* Route : le véhicule de tête sort, ceux de derrière attendent puis repartent. */
+    params.road_length = 10;
+    state_init(&state, &params);
+    state_place(&state, 0, 0);
+    state_place(&state, 1, 0);
+    grid_rebuild(&state);
+    sim_step(&state);
+    CHECK(state.vehicles[0].wait_steps == 1 && state.vehicles[1].wait_steps == 0, "compteur");
+    sim_step(&state);
+    CHECK(state.vehicles[0].wait_steps == 0, "remise à zéro");
+    state_free(&state);
+
+    params_default(&params);
+    params.giratoire = true;
+    params.lanes = 2;
+    params.alpha = 0.0;
+    state_init(&state, &params);
+    for (int pos = 0; pos < GIR_RING; pos++) {
+        int i = state_place(&state, gir_ring_cell(1, pos), 0);
+        state.vehicles[i].dest = 0;
+    }
+    obs_build(&obs, &state, 0);
+    int blocked = 0;
+    for (int k = 0; k < obs.count; k++) {
+        blocked += obs_veh_state(&obs.vehicles[k]) == VEH_ST_DEADLOCK;
+    }
+    CHECK(obs.inner_cycle == 1 && blocked == GIR_RING, "interblocage : %d", blocked);
+    state_free(&state);
+}
+
 /* Écrit les size octets de bytes, attend ce code et ce message de obs_dump. */
 static void expect(const char *what, const unsigned char *bytes, size_t size, int code,
                    const char *message) {
@@ -232,6 +290,7 @@ int main(int argc, char **argv) {
     test_round_trip(observations);
     test_v5();
     test_settings();
+    test_states();
     test_bad_files(bytes, size);
 
     unlink(in_tmp("v5.obs"));

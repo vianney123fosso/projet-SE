@@ -3,7 +3,7 @@
 Fichier de reprise. Toute session (Vianney seul ou Claude Code) commence ici.
 À mettre à jour à la fin de chaque tâche.
 
-Dernière mise à jour : 2026-12-30 (tâche 10)
+Dernière mise à jour : 2026-12-31 (tâche 11)
 
 ## Où on en est
 
@@ -103,6 +103,15 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
   racine dans `docs/archives/`.
 
 ## En cours
+
+Tâche 11 (branche `tache-11`, non commitée) : `--garantie` et `--tolerante` exclusifs ;
+`wait_steps` et états `FLUID`/`SLOW`/`FAMINE`/`DEADLOCK` (observations version 5,
+`obs_dump --etats`) ; `scripts/campagne_mesures.sh`, `tools/campagne.c`, `make campagne`.
+`make check` OK dans les trois modes, `make check-tache11` OK en normal, `make visu` OK.
+Lancée avec 5 graines seulement ; la campagne à 30 graines reste à lancer.
+Provisoire : L = 100 (S1), grilles de α, p, β, (ε, H). `DEADLOCK` : voie pleine et à l'arrêt à
+l'instant observé. S3 et S4 sans `--priorite-anneau` sauf la configuration qui la nomme.
+`SPEC.md` et journal à compléter pour l'exclusion (texte à proposer).
 
 Tâche 10 (non commitée) : piétons (8 flux, `src/modele/pietons.c`), `--garantie`, `--tolerante`,
 `--antifamine`, `--regle-c3`, `-b`, observations version 4, passages et badges dans `visu/`,
