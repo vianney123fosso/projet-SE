@@ -4,11 +4,12 @@
  */
 #include "dashboard.h"
 #include <math.h>
+#include <stdio.h>
 
 void metrics_at(const Source *source, long index, Metrics *out) {
     assert(source != NULL && out != NULL);
     const Observation *obs = source_peek(source, index);
-    long from = index - RATE_WINDOW > source->first ? index - RATE_WINDOW : source->first;
+    long from = source_window_start(source, index, RATE_WINDOW);
     const Observation *old = source_peek(source, from);
 
     *out = (Metrics){.queue = obs->queue, .lost = (long)obs->lost};
@@ -103,12 +104,140 @@ double controls_next(const ObsTopology *topo, int type, double value, int direct
     return next < 0.0 ? 0.0 : next > max ? max : next;
 }
 
+void controls_set(Controls *controls, Source *source, int type, double value) {
+    if (!source_send(source, type, value)) {
+        return;
+    }
+    controls->pending[type] = true;
+    controls->wanted[type] = value;
+    /* Comme cmd_apply : activer G1 strict coupe la tolérante, et inversement. */
+    if (value >= 0.5 && (type == CMD_SET_GARANTIE || type == CMD_SET_TOLERANTE)) {
+        int other = type == CMD_SET_GARANTIE ? CMD_SET_TOLERANTE : CMD_SET_GARANTIE;
+        controls->pending[other] = true;
+        controls->wanted[other] = 0.0;
+    }
+}
+
 void controls_change(Controls *controls, Source *source, const Observation *latest, int type,
                      int direction) {
     double value = controls_next(&source->topo, type, controls_value(controls, latest, type),
                                  direction);
-    if (source_send(source, type, value)) {
-        controls->pending[type] = true;
-        controls->wanted[type] = value;
+    controls_set(controls, source, type, value);
+}
+
+/* ---------- Scénarios ---------- */
+
+static const int PRESET_TYPES[] = {
+    CMD_SET_ALPHA, CMD_SET_P, CMD_SET_BETA, CMD_SET_QMAX, CMD_SET_RING_PRIORITY,
+    CMD_SET_EXIT_LAP, CMD_SET_FOLD_LAP, CMD_SET_GARANTIE, CMD_SET_TOLERANTE,
+    CMD_SET_ANTIFAMINE, CMD_SET_REGLE_C3,
+};
+#define PRESET_SETTINGS ((int)(sizeof PRESET_TYPES / sizeof *PRESET_TYPES))
+
+/* Valeurs données par Vianney le 31/12, dans l'ordre de PRESET_TYPES. */
+static const double PRESETS[PRESET_COUNT][PRESET_SETTINGS] = {
+    {0.70, 0.00, 0.15, 10, 1, 1, 1, 1, 0, 1, 0},   /* fluide (G1 + G2 + anti-famine) */
+    {0.80, 0.15, 0.30, 10, 1, 0, 0, 0, 0, 0, 0},   /* saturation, famine */
+    {0.70, 0.20, 0.00, 10, 0, 0, 0, 0, 0, 0, 0},   /* interblocage (témoin) */
+};
+
+void preset_apply(Controls *controls, Source *source, int preset) {
+    assert(preset >= 0 && preset < PRESET_COUNT);
+    for (int k = 0; k < PRESET_SETTINGS; k++) {
+        controls_set(controls, source, PRESET_TYPES[k], PRESETS[preset][k]);
+    }
+    source_send(source, CMD_RESET, 0);
+}
+
+int preset_match(Controls *controls, const Observation *latest) {
+    for (int preset = 0; preset < PRESET_COUNT; preset++) {
+        int k = 0;
+        while (k < PRESET_SETTINGS &&
+               fabs(controls_value(controls, latest, PRESET_TYPES[k]) - PRESETS[preset][k]) < 1e-9) {
+            k++;
+        }
+        if (k == PRESET_SETTINGS) {
+            return preset;
+        }
+    }
+    return -1;
+}
+
+/* ---------- Phrase d'état ---------- */
+
+static const char *const BRANCH_NAMES[] = {"Est", "Nord", "Ouest", "Sud"};
+
+/* « l’entrée Est » ou « les entrées Est, Nord et Sud » ; mask : une branche par bit. */
+static void places(char *text, size_t size, unsigned mask, const char *one, const char *many) {
+    int count = 0;
+    for (int b = 0; b < GIR_BRANCHES; b++) {
+        count += (mask >> b) & 1;
+    }
+    size_t used = (size_t)snprintf(text, size, "%s", count > 1 ? many : one);
+    for (int b = 0, seen = 0; b < GIR_BRANCHES && used < size; b++) {
+        if ((mask >> b) & 1) {
+            seen++;
+            used += (size_t)snprintf(text + used, size - used, "%s%s",
+                                     seen == 1 ? " " : seen == count ? " et " : ", ",
+                                     BRANCH_NAMES[b]);
+        }
+    }
+}
+
+void dashboard_phrase(const ObsTopology *topo, const Observation *obs, char *text, size_t size) {
+    assert(topo != NULL && obs != NULL && text != NULL);
+    unsigned deadlock = 0, famine_entry = 0, famine_exit = 0, famine_lane = 0, slow_entry = 0;
+    int famine = 0, slow = 0, ambulance = -1;
+    for (int k = 0; k < obs->count; k++) {
+        const ObsVehicle *car = &obs->vehicles[k];
+        const ObsCell *cell = &topo->cells[car->cell];
+        VehState state = obs_veh_state(car);
+        if (car->flags & OBS_VEH_AMBULANCE) {
+            ambulance = car->cell % (topo->cell_count / topo->lanes);
+        }
+        slow += state != VEH_ST_FLUID;
+        famine += state == VEH_ST_FAMINE;
+        if (state == VEH_ST_DEADLOCK) {
+            deadlock |= 1u << cell->lane;
+        } else if (state == VEH_ST_FAMINE && topo->branches > 0) {
+            if (cell->kind == CELL_ENTRY) {
+                famine_entry |= 1u << cell->branch;
+            } else if (cell->kind == CELL_EXIT) {
+                famine_exit |= 1u << cell->branch;
+            } else {
+                famine_lane |= 1u << cell->lane;
+            }
+        } else if (state == VEH_ST_SLOW && cell->kind == CELL_ENTRY) {
+            slow_entry |= 1u << cell->branch;
+        }
+    }
+    char where[96];
+    if (deadlock != 0) {
+        snprintf(text, size, "Interblocage sur %s (40 / 40)",
+                 deadlock == 3 ? "les deux voies" : deadlock == 2 ? "la voie intérieure"
+                                                                  : "la voie extérieure");
+    } else if (famine_entry != 0) {
+        places(where, sizeof where, famine_entry, "l’entrée", "les entrées");
+        snprintf(text, size, "Famine sur %s", where);
+    } else if (famine_lane != 0) {
+        snprintf(text, size, "Famine sur %s",
+                 famine_lane == 3 ? "les deux voies de l’anneau"
+                 : famine_lane == 2 ? "la voie intérieure" : "la voie extérieure");
+    } else if (famine_exit != 0) {
+        places(where, sizeof where, famine_exit, "la sortie", "les sorties");
+        snprintf(text, size, "Famine sur %s", where);
+    } else if (famine > 0) {
+        snprintf(text, size, "Famine : %d véhicule%s à l’arrêt", famine, famine > 1 ? "s" : "");
+    } else if (ambulance >= 0) {
+        snprintf(text, size, "Ambulance à la case %d", ambulance);
+    } else if (obs->count >= 8 && 2 * slow > obs->count) {
+        if (slow_entry != 0) {
+            places(where, sizeof where, slow_entry, "l’entrée", "les entrées");
+            snprintf(text, size, "Trafic ralenti sur %s", where);
+        } else {
+            snprintf(text, size, "Le trafic est ralenti");
+        }
+    } else {
+        snprintf(text, size, "Le trafic est fluide");
     }
 }

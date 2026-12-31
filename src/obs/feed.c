@@ -48,17 +48,21 @@ int feed_open(Feed *feed, const Params *params, const Options *options) {
     return 0;
 }
 
-bool feed_step_begin(Feed *feed, Params *params, long t, FILE *log) {
+int feed_step_begin(Feed *feed, Params *params, long t, FILE *log) {
     assert(feed != NULL && params != NULL && log != NULL);
     if (!feed->displaying || feed->cmd_fd < 0) {
-        return true;
+        return FEED_STEP;
     }
     for (;;) {
         CmdMsg msg;
         while (cmd_receive(feed->cmd_fd, &msg)) {
             if (msg.type == CMD_STOP) {
                 fprintf(stderr, "commande à t = %ld : arrêt\n", t);
-                return false;
+                return FEED_STOP;
+            }
+            if (msg.type == CMD_RESET) {
+                fprintf(stderr, "commande à t = %ld : réinitialisation\n", t);
+                return FEED_RESET;
             }
             if (cmd_apply(params, &msg)) {
                 fprintf(stderr, "commande à t = %ld : %s=%g\n", t, cmd_name(msg.type), msg.value);
@@ -66,13 +70,13 @@ bool feed_step_begin(Feed *feed, Params *params, long t, FILE *log) {
             }
         }
         if (params->steps != 0 || interrupt_count > 0) {
-            return true;
+            return FEED_STEP;
         }
         if (!bus_alive(&feed->bus)) {
-            return false;
+            return FEED_STOP;
         }
         if (bus_lead(&feed->bus) < LIVE_LEAD) {
-            return true;
+            return FEED_STEP;
         }
         nanosleep(&(struct timespec){0, 10000000L}, NULL);
     }

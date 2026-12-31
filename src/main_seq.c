@@ -41,10 +41,18 @@ int main(int argc, char **argv) {
     output_write(&out, &state);
     feed_publish(&feed, &state, 0);
     while ((params.steps == 0 || state.t < params.steps) && interrupt_count == 0) {
-        if (!feed_step_begin(&feed, &params, state.t, out.counters)) {
+        int action = feed_step_begin(&feed, &params, state.t, out.counters);
+        if (action == FEED_STOP) {
             break;
         }
-        sim_step(&state);
+        if (action == FEED_RESET) {
+            output_reset(&out, &state);
+            state_free(&state);
+            state_init(&state, &params);
+            state_start(&state);
+        } else {
+            sim_step(&state);
+        }
         render_line(&state);
         output_write(&out, &state);
         feed_publish(&feed, &state, 0);

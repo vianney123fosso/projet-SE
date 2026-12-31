@@ -54,7 +54,8 @@ typedef struct {
     double gamma;        /* probabilité qu'un entrant soit une ambulance (R64) */
     long inject_t;       /* instant d'injection d'une ambulance, -1 : aucune (R64) */
     int inject_lane;     /* voie de l'ambulance injectée */
-    bool priority;       /* cession devant l'ambulance active (R50) */
+    int pending_amb;     /* demandes CMD_INJECT_AMB en attente d'une entrée libre */
+    bool priority;       /* priorité ambulance : cession devant l'ambulance active (R50) */
     /* Giratoire (tâche 8). Interrupteurs à 0 : témoin sans protection (R67, R68). */
     bool giratoire;
     bool ring_priority;  /* R24 : on n'entre que si la fenêtre sur la voie extérieure est libre */
@@ -83,6 +84,8 @@ typedef struct {
     VehicleClass cls;    /* paramètre */
     bool injected;       /* ambulance injectée (rendue à l'attente si fork échoue) */
     bool displaced;      /* rangé : a quitté sa voie pour céder et n'y est pas revenu */
+    bool yielding;       /* cède le passage à une ambulance dans ce pas (giratoire) */
+    long enter_t;        /* instant d'entrée dans le réseau (temps de parcours) */
     long yield_to;       /* id de l'ambulance qui l'a fait se ranger */
     /* Projet du pas, écrit par le véhicule en phase 1, corrigé par le parent (arbitrage). */
     bool change;         /* demande la voie voisine */
@@ -114,7 +117,7 @@ typedef struct {
 enum { GATE_PED = 1, GATE_TOKEN = 2, GATE_LMAX = 4 };
 
 typedef struct {
-    const Params *params;
+    Params *params;
     Graph graph;         /* graphe des cellules (D40) */
     long t;
     Vehicle *vehicles;   /* réserve de MAX_VEHICLES emplacements (D19) */
@@ -138,6 +141,9 @@ typedef struct {
     long arrivals, entries, exits, lost;
     long passages;       /* véhicules franchissant la limite de sortie ou de tour */
     long placed;         /* véhicules posés à la main, pour V4 uniquement */
+    long amb_arrivals;   /* ambulances entrées (arrivées ou injection) */
+    long amb_exits;      /* ambulances sorties */
+    long amb_time_sum;   /* somme des temps de parcours des ambulances sorties */
 } State;
 
 /* Cellules de la route, donc emplacements de la réserve (D19). */
@@ -157,8 +163,8 @@ static inline int state_queue_total(const State *state) {
 void params_default(Params *params);
 void params_check(const Params *params);
 
-void state_init(State *state, const Params *params);
-void state_attach(State *state, const Params *params, Vehicle *vehicles, int *occ, int *vnew,
+void state_init(State *state, Params *params);
+void state_attach(State *state, Params *params, Vehicle *vehicles, int *occ, int *vnew,
                   long *order_before, long *order_after);
 void state_free(State *state);
 int state_place(State *state, int x, int v);

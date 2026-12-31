@@ -91,6 +91,12 @@ bool source_pull(Source *source) {
     static Observation obs;
     switch (tap_next(&source->tap, &obs, 0)) {
     case TAP_OBSERVATION:
+        /* t = 0 après d'autres observations : réinitialisation, l'historique est vidé. */
+        if (obs.t == 0 && source->count > 0) {
+            source->first = 0;
+            source->count = 0;
+            source->restarts++;
+        }
         source->history[source->count % SOURCE_HISTORY] = obs;
         source->count++;
         if (source->count - source->first > SOURCE_HISTORY) {
@@ -168,6 +174,18 @@ const Observation *source_peek(const Source *source, long index) {
     }
     /* Chaque enregistrement compact commence à un multiple de 8. */
     return (const Observation *)(const void *)(source->bytes + source->offsets[index]);
+}
+
+long source_window_start(const Source *source, long index, long span) {
+    assert(source != NULL && index >= source->first && index < source->count && span >= 0);
+    long start = index;
+    int64_t t = source_peek(source, index)->t;
+    while (start > source->first && index - start < span &&
+           source_peek(source, start - 1)->t == t - 1) {
+        start--;
+        t--;
+    }
+    return start;
 }
 
 bool source_send(Source *source, int type, double value) {

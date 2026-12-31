@@ -3,6 +3,8 @@
 #include "check.h"
 #include "obs/feed.h"
 #include "layout.h"
+#include "modele/giratoire.h"
+#include "modele/pietons.h"
 #include "source.h"
 #include "timeline.h"
 #include <math.h>
@@ -206,46 +208,197 @@ static void test_timeline_live(void) {
     CHECK(timeline.current == 7 && available == 50, "rien après la fin");
     timeline_toggle(&timeline);
     CHECK(timeline.current == 3 && timeline.playing, "relance depuis la plus ancienne");
+
+    timeline_init_live(&timeline);
+    available = 3;
+    timeline_step(&timeline, 2);
+    feed(&timeline, &available);
+    timeline_restart(&timeline);
+    timeline_extend(&timeline, 0, 1);
+    CHECK(timeline.current == 0 && timeline.count == 1 && !timeline.playing, "réinitialisation");
 }
 
 static void test_layout(void) {
     Params params;
     params_default(&params);
-    params.road_length = 10;
-    ObsTopology topo;
-    Layout layout;
-
-    /* Route de 10 cellules dans 400 × 200 : 40 pixels par cellule, centrée. */
+    params.giratoire = true;
+    params.lanes = 2;
+    static ObsTopology topo;
     topology_build(&topo, &params);
-    layout_init(&layout, &topo, (LayoutArea){100, 50, 400, 200});
-    CHECK(near(layout.scale, 40), "échelle de la route : %f", (double)layout.scale);
-    CHECK(near(layout.x[0], 120) && near(layout.y[0], 150), "route, cellule 0");
-    CHECK(near(layout.x[4], 280) && near(layout.y[4], 150), "route, cellule 4");
-    CHECK(near(layout.x[9], 480) && near(layout.angle[9], 0), "route, cellule 9");
+    Pose pose;
+    /* Voie extérieure à r = 185, intérieure à r = 135 ; sens trigonométrique. */
+    layout_cell(&topo, gir_ring_cell(0, 0), &pose);
+    CHECK(near(hypotf(pose.x - 750, pose.y - 500), 185), "rayon extérieur");
+    layout_cell(&topo, gir_ring_cell(1, 10), &pose);
+    CHECK(near(hypotf(pose.x - 750, pose.y - 500), 135) && pose.y < 500, "intérieure, au nord");
+    /* Passages piétons à 250 du centre ; on roule à droite. */
+    layout_cell(&topo, ped_cell(0, PED_SIDE_E, 0), &pose);
+    CHECK(near(pose.x, 1000) && near(pose.y, 440), "entrée Est : %g %g", pose.x, pose.y);
+    layout_cell(&topo, ped_cell(0, PED_SIDE_S, 0), &pose);
+    CHECK(near(pose.x, 1000) && near(pose.y, 560), "sortie Est : %g %g", pose.x, pose.y);
 
-    /* Anneau de 8 cellules : diamètre 8/π, plus une cellule de marge ; y vers le haut. */
-    params.road_length = 8;
-    params.ring = true;
-    params.alpha = 0.0;
+    /* Route : la voie 0 (droite du conducteur) est en bas, les rangées sont de 30 cases. */
+    params_default(&params);
+    params.lanes = 2;
+    params.road_length = 60;
     topology_build(&topo, &params);
-    layout_init(&layout, &topo, (LayoutArea){0, 0, 100, 100});
-    double pi = 3.14159265358979323846;
-    double scale = 100 / (8 / pi + 1);
-    double r = 4 / pi * scale;
-    CHECK(near(layout.scale, scale), "échelle de l'anneau : %f", (double)layout.scale);
-    CHECK(near(layout.x[0], 50 + r) && near(layout.y[0], 50), "anneau, cellule 0 à droite");
-    CHECK(near(layout.x[2], 50) && near(layout.y[2], 50 - r), "anneau, cellule 2 en haut");
-    CHECK(near(layout.x[4], 50 - r) && near(layout.y[4], 50), "anneau, cellule 4 à gauche");
-    CHECK(near(layout.angle[0], -90), "anneau, tangente : %f", (double)layout.angle[0]);
+    Pose left;
+    layout_cell(&topo, 0, &pose);
+    layout_cell(&topo, 60, &left);
+    CHECK(near(pose.x, 25) && pose.y > left.y && near(pose.length, 44), "route, case 0");
+    layout_cell(&topo, 30, &pose);
+    CHECK(near(pose.x, 25) && near(pose.y, 670), "route, deuxième rangée : %g %g", pose.x, pose.y);
+}
 
-    LayoutColor stopped = layout_speed_color(0, 5);
-    LayoutColor fast = layout_speed_color(5, 5);
-    CHECK(stopped.r == 0x0e && stopped.g == 0x3d && stopped.b == 0x7e, "couleur de v = 0");
-    CHECK(fast.r == 0x84 && fast.g == 0xb9 && fast.b == 0xf3, "couleur de v = v_max");
-    for (int v = 1; v <= 9; v++) {
-        LayoutColor a = layout_speed_color(v - 1, 9), b = layout_speed_color(v, 9);
-        CHECK(b.r > a.r && b.g > a.g && b.b > a.b, "couleur non croissante à v = %d", v);
+/* Deux rectangles orientés se recouvrent-ils (axes séparateurs) ? Marge : 0,5 unité. */
+static bool overlap(const Pose *a, const Pose *b) {
+    const Pose *p[2] = {a, b};
+    for (int k = 0; k < 4; k++) {
+        float angle = p[k / 2]->angle * 3.14159265f / 180.0f + (float)(k % 2) * 1.57079633f;
+        float ux = cosf(angle), uy = sinf(angle);
+        float half = 0.0f;
+        for (int j = 0; j < 2; j++) {
+            float c = p[j]->angle * 3.14159265f / 180.0f;
+            half += p[j]->length / 2 * fabsf(cosf(c) * ux + sinf(c) * uy) +
+                    p[j]->width / 2 * fabsf(-sinf(c) * ux + cosf(c) * uy);
+        }
+        if (fabsf((b->x - a->x) * ux + (b->y - a->y) * uy) > half - 0.5f) {
+            return false;
+        }
     }
+    return true;
+}
+
+/* Recouvrements entre les véhicules présents à t - 1 et t, aux fractions données du pas. */
+static void overlaps(const Params *params, int steps, const char *name) {
+    static ObsTopology topo;
+    static Observation obs[2];
+    static Pose pose[MAX_VEHICLES];
+    topology_build(&topo, params);
+    Params local = *params;
+    State state;
+    state_init(&state, &local);
+    state_start(&state);
+    obs_build(&obs[0], &state, 0);
+    long at_rest = 0, moving = 0, deadlocks = 0;
+    for (int t = 1; t <= steps; t++) {
+        sim_step(&state);
+        const Observation *prev = &obs[(t - 1) % 2];
+        Observation *cur = &obs[t % 2];
+        obs_build(cur, &state, 0);
+        deadlocks += cur->inner_cycle;
+        for (int q = 1; q <= 4; q++) {
+            int n = 0;
+            for (int k = 0, j = 0; k < cur->count; k++) {
+                while (j < prev->count && prev->vehicles[j].id < cur->vehicles[k].id) {
+                    j++;
+                }
+                const ObsVehicle *old =
+                    j < prev->count && prev->vehicles[j].id == cur->vehicles[k].id
+                        ? &prev->vehicles[j] : NULL;
+                layout_vehicle(&topo, old, &cur->vehicles[k], (float)q / 4, &pose[n++]);
+            }
+            for (int a = 0; a < n; a++) {
+                for (int b = a + 1; b < n; b++) {
+                    if (overlap(&pose[a], &pose[b])) {
+                        *(q == 4 ? &at_rest : &moving) += 1;
+                    }
+                }
+            }
+        }
+    }
+    printf("chevauchements %s : %ld aux pas, %ld entre les pas (%d pas, %ld en interblocage)\n",
+           name, at_rest, moving, steps, deadlocks);
+    state_free(&state);
+    CHECK(at_rest == 0, "%s : recouvrement à l'arrêt sur un pas", name);
+    /* Entre deux pas, quelques frôlements d'une image restent (un par scénario au plus). */
+    CHECK(moving <= 1, "%s : %ld recouvrements entre les pas", name, moving);
+}
+
+static void test_overlaps(void) {
+    Params params;
+    params_default(&params);
+    params.giratoire = true;
+    params.lanes = 2;
+    params.alpha = 0.7;
+    params.ring_priority = params.exit_lap = params.fold_lap = true;
+    params.guarantee = params.antifamine = true;
+    params.beta = 0.15;
+    overlaps(&params, 1000, "fluide");
+    params.alpha = 0.8;
+    params.p = 0.15;
+    params.beta = 0.3;
+    params.exit_lap = params.fold_lap = params.guarantee = params.antifamine = false;
+    overlaps(&params, 1000, "saturation");
+    params.alpha = 0.7;
+    params.p = 0.2;
+    params.beta = 0.0;
+    params.ring_priority = false;
+    overlaps(&params, 1000, "temoin");
+    params_default(&params);
+    params.lanes = 2;
+    params.road_length = 60;
+    params.alpha = 1.0;
+    params.v_inj = 5;
+    params.p = 0.3;
+    params.gamma = 0.05;
+    overlaps(&params, 1000, "route");
+}
+
+static void test_phrase(void) {
+    static ObsTopology topo;
+    static Observation obs;
+    Params params;
+    params_default(&params);
+    params.giratoire = true;
+    params.lanes = 2;
+    topology_build(&topo, &params);
+    char text[128];
+    dashboard_phrase(&topo, &obs, text, sizeof text);
+    CHECK(strcmp(text, "Le trafic est fluide") == 0, "%s", text);
+    obs.count = 2;
+    for (int k = 0; k < 2; k++) {
+        obs.vehicles[k].cell = gir_entry_cell(2 * (k == 0 ? 0 : 3), BRANCH_LEN_IN - 1);
+        obs.vehicles[k].flags = VEH_ST_FAMINE << OBS_VEH_STATE_SHIFT;
+    }
+    dashboard_phrase(&topo, &obs, text, sizeof text);
+    CHECK(strcmp(text, "Famine sur les entrées Est et Sud") == 0, "%s", text);
+}
+
+/* Les préréglages sont acceptés par le parent et reconnus dans l'observation. */
+static void test_presets(void) {
+    static Source source;
+    Params params;
+    params_default(&params);
+    params.giratoire = true;
+    params.lanes = 2;
+    int fds[2];
+    CHECK(cmd_open(fds) == 0, "cmd_open");
+    source.live = true;
+    source.cmd_fd = fds[1];
+    for (int preset = 0; preset < PRESET_COUNT; preset++) {
+        Controls controls = {0};
+        preset_apply(&controls, &source, preset);
+        CmdMsg msg;
+        int resets = 0;
+        while (cmd_receive(fds[0], &msg)) {
+            if (msg.type == CMD_RESET) {
+                resets++;
+            } else {
+                CHECK(cmd_apply(&params, &msg), "réglage %s refusé", cmd_name(msg.type));
+            }
+        }
+        CHECK(resets == 1, "préréglage %d : %d réinitialisation", preset, resets);
+        State state;
+        state_init(&state, &params);
+        static Observation obs;
+        obs_build(&obs, &state, 0);
+        Controls empty = {0};
+        CHECK(preset_match(&empty, &obs) == preset, "préréglage %d non reconnu", preset);
+        state_free(&state);
+    }
+    cmd_close(fds[0]);
+    cmd_close(fds[1]);
 }
 
 /* Mesures et réglages du tableau de bord (tâche 9), sur V5 relu. */
@@ -281,5 +434,8 @@ int main(int argc, char **argv) {
     test_timeline_live();
     test_layout();
     test_dashboard();
+    test_phrase();
+    test_presets();
+    test_overlaps();
     return check_report("test_visu (G3, G4)");
 }

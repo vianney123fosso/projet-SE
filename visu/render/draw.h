@@ -10,47 +10,52 @@
 #include "../layout.h"
 #include "../timeline.h"
 
-/* Dessin de la fenêtre. Avec main.c, seul fichier de visu qui utilise raylib (D33, D41). */
+/* Dessin de la fenêtre. Avec main.c, seul dossier de visu qui utilise raylib (D33, D41). */
 
-/* Panneau du direct (G4) : la simulation vue par l'affichage. */
-typedef struct {
-    long pid;                    /* processus « simulation » */
-    const char *state;
-    bool alert;                  /* panne ou parent disparu */
-    long lead, slots;            /* observations en attente dans le tampon, K_obs */
-    bool can_stop;               /* bouton actif */
-    bool stop_sent;
-} Panel;
+/* Clic sur un élément de l'interface. */
+typedef enum {
+    ACTION_NONE,
+    ACTION_DASHBOARD,
+    ACTION_GRAPHS,
+    ACTION_SE,
+    ACTION_PLAY,
+    ACTION_PREVIOUS,
+    ACTION_NEXT,
+    ACTION_SLOWER,
+    ACTION_FASTER,
+    ACTION_SCENARIO,     /* arg : onglet 0 à 3 */
+    ACTION_SET,          /* arg : CMD_SET_*, value : nouvelle valeur */
+    ACTION_RESET,
+    ACTION_STOP
+} ActionType;
 
-/* Clic sur un bouton : type CMD_SET_* avec son sens, ou ACTION_*. */
-enum { ACTION_DASHBOARD = 100, ACTION_GRAPHS = 101 };
 typedef struct {
-    int type;                    /* 0 : aucun clic */
-    int direction;               /* -1 ou +1 */
+    ActionType type;
+    int arg;
+    double value;
 } Action;
 
-/* Tout ce que montre une image ; aucune donnée de la simulation hors de l'observation (D35). */
+/* Tout ce que montre une image ; aucune donnée de la simulation hors des observations (D35). */
 typedef struct {
-    const ObsTopology *topo;
-    const Observation *obs;      /* NULL si l'enregistrement n'a aucune observation */
+    const Source *source;        /* historique pour les courbes et les piétons */
+    const Observation *obs;      /* observation affichée ; NULL s'il n'y en a aucune */
+    const Observation *prev;     /* celle de t - 1, ou NULL */
     const Observation *latest;   /* la plus récente lue : réglages en vigueur */
-    const Source *source;        /* historique pour les mesures et les graphes */
+    long index;                  /* indice de obs dans source */
+    float u;                     /* fraction du pas entre prev et obs */
+    double time;                 /* secondes, pour le gyrophare */
     Controls *controls;
-    bool dashboard, graphs;
     const Timeline *timeline;
-    const Panel *panel;          /* NULL en relecture */
-    const char *title;           /* nom du fichier, ou « en direct » */
+    bool live;                   /* commandes actives */
+    bool dashboard, graphs, se_layer;
+    const char *headline;        /* remplace la phrase d'état, ou NULL */
     const char *notice;          /* état final ou avertissement, ou NULL */
     bool warning;                /* notice est un avertissement */
     const char *message;         /* information brève (capture), ou NULL */
-    double frame_ms;             /* durée de l'image précédente, attente comprise */
-    double work_ms;              /* dont lecture et dessin */
 } View;
 
 void draw_open(void);            /* charge la police ; la fenêtre doit être ouverte */
 void draw_close(void);
 Action draw_view(const View *view);
-/* Clic gauche sur le bouton d'arrêt pendant cette image. */
-bool draw_stop_clicked(void);
 
 #endif /* DRAW_H */

@@ -120,6 +120,12 @@ void output_write(Output *out, const State *state) {
     write_counters(out, state, count);
 }
 
+void output_reset(Output *out, const State *state) {
+    assert(out != NULL && state != NULL);
+    fprintf(out->trace, "# reinitialisation apres t=%ld\n", state->t);
+    fprintf(out->counters, "# reinitialisation apres t=%ld\n", state->t);
+}
+
 void output_finish(Output *out, const State *state) {
     assert(out != NULL && state != NULL);
     if (out->summary) {

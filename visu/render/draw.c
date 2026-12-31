@@ -1,658 +1,677 @@
-/* Rôle : dessin de la route et du panneau.
+/* Rôle : interface de docs/maquette/maquette-giratoire.html, branchée sur les observations.
  * Décisions : D33, D35, D41.
- * Invariants : ne modifie pas les observations.
- * Fonctions clés : draw_*.
+ * Invariants : raylib confinée à l'affichage ; positions en px CSS sur un canevas 1366 × 1067,
+ *   mis à l'échelle de la fenêtre ; n'agit pas sur la simulation (renvoie des Action).
+ * Fonctions clés : draw_view.
  */
 #include "draw.h"
-#include "modele/pietons.h"
-#include "modele/giratoire.h"
+#include "prim.h"
 #include "raylib.h"
-#include <inttypes.h>
+#include "rlgl.h"
+#include "scene.h"
+#include "modele/giratoire.h"
+#include "modele/pietons.h"
 #include <math.h>
 #include <stdio.h>
 
-#define MARGIN 40.0f
-#define HEADER 160.0f    /* hauteur réservée au texte du haut */
-#define PANEL_WIDTH 300.0f
-#define PANEL_TOP 80.0f
-#define PANEL_HEIGHT 130.0f
-#define FOOTER 130.0f    /* légende, position, commandes */
-#define THICKNESS_MIN 14.0f
-#define GRAPHS_HEIGHT 180.0f
-#define GRAPH_POINTS 200  /* observations tracées */
-#define ROW 25.0f         /* ligne du tableau de bord */
-#define LANE_WIDTH 24.0f  /* route à 2 voies : épaisseur d'une voie, lisible sur une longue route */
-#define DIGIT_SCALE_MIN 16.0f   /* en dessous, le chiffre de la vitesse ne se lit plus */
+#define CANVAS_W 1366.0f
+#define CANVAS_H 1067.0f
+#define ASIDE_W  321.0f
+#define CHART_SPAN 100       /* pas montrés par les courbes */
 
-static const Color SURFACE = {255, 255, 255, 255};
-static const Color CELL = {233, 235, 238, 255};
-static const Color INK = {28, 30, 33, 255};
-static const Color INK_SOFT = {95, 99, 106, 255};
-static const Color WARNING = {176, 62, 0, 255};
-/* Hors de la palette bleue des vitesses : ambulance et véhicule rangé. */
-static const Color AMBULANCE = {200, 32, 32, 255};
-static const Color YIELDING = {232, 140, 0, 255};
-static const Color ASPHALT = {88, 92, 98, 255};
-static const Color MARKING = {245, 245, 240, 255};
-static const Color ISLAND = {186, 201, 168, 255};
-/* Piétons : contraste avec la chaussée et avec la palette bleue des véhicules. */
-static const Color PEDESTRIAN = {255, 176, 0, 255};
-static const Color BADGE = {200, 32, 32, 255};
+#define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
-/* Police liée dans l'exécutable (makefile) : visu se lance de n'importe quel dossier. */
-extern const unsigned char _binary_DejaVuSans_ttf_start[];
-extern const unsigned char _binary_DejaVuSans_ttf_end[];
+#define PAGE   RGB(0xEEF0ED)
+#define ASIDE  RGB(0xF8F9F7)
+#define INK    RGB(0x1D2226)
+#define MUTED  RGB(0x56606A)
+#define RULE   RGB(0xD5D9D4)
+#define EDGE   RGB(0xB9BFB8)
+#define STOP   RGB(0xB3261E)
+#define FAMINE RGB(0xB86E00)
 
-static Font large, small;
-
-static Font load_font(int size) {
-    int count = 0;
-    int *codepoints = LoadCodepoints(
-        " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz"
-        "{|}~àâäçéèêëîïôöùûüÀÂÇÉÈÊËÎÏÔÙÛÜœŒ«»—…·→←−°αβγ", &count);
-    Font font = LoadFontFromMemory(".ttf", _binary_DejaVuSans_ttf_start,
-                                   (int)(_binary_DejaVuSans_ttf_end - _binary_DejaVuSans_ttf_start),
-                                   size, codepoints, count);
-    UnloadCodepoints(codepoints);
-    return font;
-}
+static float zoom = 1;
+static Vector2 origin;
+static int dragging;         /* CMD_SET_* du curseur tenu, 0 : aucun */
+static Action action;        /* clic de l'image en cours */
 
 void draw_open(void) {
-    large = load_font(30);
-    small = load_font(18);
+    rlDisableBackfaceCulling();   /* polygones et symétries : sens des sommets quelconque */
+    text_open();
 }
 
 void draw_close(void) {
-    UnloadFont(large);
-    UnloadFont(small);
+    text_close();
 }
 
-static float text(Font font, const char *value, float x, float y, Color color) {
-    DrawTextEx(font, value, (Vector2){x, y}, (float)font.baseSize, 0, color);
-    return MeasureTextEx(font, value, (float)font.baseSize, 0).x;
+static Vector2 pointer(void) {
+    Vector2 m = GetMousePosition();
+    return (Vector2){(m.x - origin.x) / zoom, (m.y - origin.y) / zoom};
 }
 
-static void text_right(Font font, const char *value, float right, float y, Color color) {
-    text(font, value, right - MeasureTextEx(font, value, (float)font.baseSize, 0).x, y, color);
+static bool clicked(Rectangle r) {
+    return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(pointer(), r);
 }
 
-static Color speed_color(int v, int v_max) {
-    LayoutColor c = layout_speed_color(v, v_max);
-    return (Color){c.r, c.g, c.b, 255};
-}
-
-/* Encre lisible sur le fond donné. */
-static Color ink_on(Color fill) {
-    float luminance = 0.299f * fill.r + 0.587f * fill.g + 0.114f * fill.b;
-    return luminance > 110.0f ? INK : SURFACE;
-}
-
-static void cell_rectangle(const Layout *layout, int cell, float length, float thickness, Color color) {
-    Rectangle rectangle = {layout->x[cell], layout->y[cell], length, thickness};
-    DrawRectanglePro(rectangle, (Vector2){length / 2, thickness / 2}, layout->angle[cell], color);
-}
-
-/* Trait centré en (x, y), orienté selon angle (degrés). */
-static void stroke(float x, float y, float angle, float length, float width, Color color) {
-    DrawRectanglePro((Rectangle){x, y, length, width}, (Vector2){length / 2, width / 2}, angle,
-                     color);
-}
-
-/* Trait à égale distance des cellules a et b : marquage entre deux files. */
-static void between(const Layout *layout, int a, int b, float length, float width) {
-    stroke((layout->x[a] + layout->x[b]) / 2, (layout->y[a] + layout->y[b]) / 2, layout->angle[a],
-           length, width, MARKING);
-}
-
-/* Flèche discrète dans le sens de circulation de la cellule c. */
-static void arrow(const Layout *layout, int c) {
-    float a = layout->angle[c] * DEG2RAD, s = layout->scale * 0.35f;
-    float x = layout->x[c], y = layout->y[c], dx = cosf(a), dy = sinf(a);
-    Color color = {255, 255, 255, 150};
-    Vector2 tip = {x + dx * s, y + dy * s};
-    Vector2 left = {x - dx * s + dy * s * 0.8f, y - dy * s - dx * s * 0.8f};
-    Vector2 right = {x - dx * s - dy * s * 0.8f, y - dy * s + dx * s * 0.8f};
-    DrawTriangle(tip, left, right, color);
-}
-
-/* Chaussée, îlot et marquage du giratoire, placés d'après les cellules de la topologie. */
-static void draw_roundabout(const Layout *layout) {
-    float scale = layout->scale, cx = 0, cy = 0;
-    for (int i = 0; i < GIR_RING; i++) {
-        cx += layout->x[gir_ring_cell(0, i)] / GIR_RING;
-        cy += layout->y[gir_ring_cell(0, i)] / GIR_RING;
+static void click(Rectangle r, ActionType type, int arg, double value) {
+    if (clicked(r)) {
+        action = (Action){type, arg, value};
     }
-    Vector2 centre = {cx, cy};
-    float outer = hypotf(layout->x[0] - cx, layout->y[0] - cy);
-    float inner = hypotf(layout->x[gir_ring_cell(1, 0)] - cx, layout->y[gir_ring_cell(1, 0)] - cy);
+}
 
-    for (int k = 0; k < GIR_BRANCHES; k++) {
-        int in = gir_entry_cell(2 * k, 0), out = gir_exit_cell(2 * k, BRANCH_LEN_OUT - 1);
-        float ax = (layout->x[in] + layout->x[out]) / 2 - cx;
-        float ay = (layout->y[in] + layout->y[out]) / 2 - cy;
-        float length = hypotf(ax, ay) + scale / 2 - outer;
-        float half = hypotf(layout->x[in] - layout->x[out], layout->y[in] - layout->y[out]) / 2 +
-                     0.7f * scale;
-        float angle = atan2f(ay, ax);
-        stroke(cx + cosf(angle) * (outer + length / 2), cy + sinf(angle) * (outer + length / 2),
-               angle * RAD2DEG, length, 2 * half, ASPHALT);
-    }
-    DrawRing(centre, inner - 0.7f * scale, outer + 0.7f * scale, 0, 360, 120, ASPHALT);
-    DrawCircleV(centre, inner - 1.2f * scale, ISLAND);
+/* Bouton de la maquette : 44 px de haut, coins de 6 px, bordure de 1 px. */
+static void button(Rectangle r, const char *label, Color fill, Color border, Color ink) {
+    fill_round_rect(r.x, r.y, r.width, r.height, 6, fill);
+    stroke_round_rect(r.x + 0.5f, r.y + 0.5f, r.width - 1, r.height - 1, 5.5f, 1, border);
+    text_draw(label, r.x + (r.width - text_width(label, 15, false)) / 2, r.y + r.height / 2, 15,
+              false, ink);
+}
 
-    for (int i = 0; i < GIR_RING; i += 2) {
-        between(layout, gir_ring_cell(0, i), gir_ring_cell(1, i), 0.7f * scale, 1.5f);
+static Rectangle fit_button(float x, float y, const char *label, bool active) {
+    Rectangle r = {x, y, text_width(label, 15, false) + 30, 44};
+    button(r, label, active ? INK : WHITE, active ? INK : EDGE, active ? WHITE : INK);
+    return r;
+}
+
+/* Onglet du scénario en vigueur, ou -1. */
+static int active_tab(const View *view) {
+    const ObsTopology *topo = &view->source->topo;
+    if (topo->branches > 0) {
+        return view->latest != NULL ? preset_match(view->controls, view->latest) : -1;
     }
-    for (int k = 0; k < GIR_BRANCHES; k++) {
-        for (int i = 0; i < BRANCH_LEN_IN; i++) {
-            if (i % 2 == 0) {
-                between(layout, gir_entry_cell(2 * k, i), gir_entry_cell(2 * k + 1, i),
-                        0.8f * scale, 1.5f);
-            }
+    return !topo->ring && topo->lanes == 2 ? 3 : -1;
+}
+
+static void tabs(const View *view) {
+    static const char *const label[] = {
+        "1. Fluide (G1+G2+AF)", "2. Saturation / Famine", "3. Interblocage 40/40 (Témoin)",
+        "4. Route 2 voies + Ambulance",
+    };
+    int active = active_tab(view);
+    float x = 20;
+    for (int i = 0; i < COUNT(label); i++) {
+        bool on = i == active;
+        float w = text_width(label[i], 15, on) + 20;
+        text_draw(label[i], x + 10, on ? 28 : 30, 15, on, on ? INK : MUTED);
+        if (on) {
+            fill_rect(x, 49, w, 3, INK);
         }
-        for (int i = 0; i < BRANCH_LEN_OUT; i++) {
-            if (i % 2 == 0) {
-                between(layout, gir_exit_cell(2 * k, i), gir_exit_cell(2 * k + 1, i), 0.8f * scale,
-                        1.5f);
-            }
-            /* Axe de la branche, continu : entre les deux sens. */
-            between(layout, gir_entry_cell(2 * k + 1, BRANCH_LEN_IN - 1 - i),
-                    gir_exit_cell(2 * k + 1, i), scale + 1, 2.0f);
-        }
-        for (int lane = 0; lane < 2; lane++) {
-            arrow(layout, gir_entry_cell(2 * k + lane, 8));
-            arrow(layout, gir_exit_cell(2 * k + lane, 11));
-            arrow(layout, gir_ring_cell(lane, k * GIR_S + 6));
-        }
+        click((Rectangle){x, 8, w, 44}, ACTION_SCENARIO, i, 0);
+        x += w;
+    }
+    fill_rect(0, 60, CANVAS_W, 1, RULE);
+}
+
+static void toolbar(const View *view) {
+    const float y = 71;
+    float x = 20;
+    bool playing = view->timeline->playing;
+    Rectangle r = fit_button(x, y, playing ? "Pause (Espace)" : "Lecture (Espace)", playing);
+    click(r, ACTION_PLAY, 0, 0);
+    x += r.width + 8;
+    const ActionType steps[] = {ACTION_PREVIOUS, ACTION_NEXT, ACTION_SLOWER};
+    const char *const arrows[] = {"←", "→", "−"};
+    for (int i = 0; i < 3; i++) {
+        r = fit_button(x, y, arrows[i], false);
+        click(r, steps[i], 0, 0);
+        x += r.width + 8;
+    }
+    x += text_draw(TextFormat("%d pas par seconde", timeline_speed(view->timeline)), x, y + 22, 15,
+                   false, INK) + 8;
+    click(fit_button(x, y, "+", false), ACTION_FASTER, 0, 0);
+
+    float right = CANVAS_W - 20;
+    const char *const label[] = {"Paramètres (D)", "Graphes (H)", "Calque SE (X)"};
+    const bool active[] = {view->dashboard, view->graphs, view->se_layer};
+    const ActionType type[] = {ACTION_DASHBOARD, ACTION_GRAPHS, ACTION_SE};
+    for (int i = 0; i < 3; i++) {
+        float w = text_width(label[i], 15, false) + 30;
+        click(fit_button(right - w, y, label[i], active[i]), type[i], 0, 0);
+        right -= w + 8;
     }
 }
 
-/* Centre de la moitié side de la branche k, et direction vers son bord de chaussée. */
-static void half_geometry(const Layout *layout, int k, int side, Vector2 *centre, Vector2 *out) {
-    int a = ped_cell(k, side, 0), b = ped_cell(k, side, 1);
-    *centre = (Vector2){(layout->x[a] + layout->x[b]) / 2, (layout->y[a] + layout->y[b]) / 2};
-    float dx = layout->x[a] - layout->x[b], dy = layout->y[a] - layout->y[b];
-    float length = hypotf(dx, dy);
-    *out = (Vector2){dx / length, dy / length};   /* voie 0 : la plus éloignée de l'axe */
-}
-
-/* Passages P_k : bandes blanches dans le sens de la chaussée, sur les deux moitiés (R20). */
-static void draw_crosswalks(const Layout *layout) {
-    float scale = layout->scale;
-    for (int k = 0; k < GIR_BRANCHES; k++) {
-        for (int side = 0; side < 2; side++) {
-            Vector2 c, out;
-            half_geometry(layout, k, side, &c, &out);
-            int a = ped_cell(k, side, 0), b = ped_cell(k, side, 1);
-            float half = hypotf(layout->x[a] - layout->x[b], layout->y[a] - layout->y[b]) / 2 +
-                         0.55f * scale;
-            for (float d = -half; d <= half; d += 0.42f * scale) {
-                stroke(c.x + out.x * d, c.y + out.y * d, layout->angle[a], 1.1f * scale,
-                       0.2f * scale, MARKING);
-            }
-        }
-    }
-}
-
-static void walker(Vector2 p, float radius) {
-    DrawCircleV(p, radius + 1.5f, INK);
-    DrawCircleV(p, radius, PEDESTRIAN);
-}
-
-/* Piétons en traversée (sur la moitié occupée) et en attente (trottoir du côté de départ). */
-static void draw_walkers(const Layout *layout, const Observation *obs) {
-    float scale = layout->scale, radius = fmaxf(3.0f, 0.28f * scale);
-    for (int f = 0; f < PED_FLOWS; f++) {
-        int k = ped_branch(f);
-        Vector2 c, out;
-        if (obs->ped_half[f] > 0) {
-            half_geometry(layout, k, ped_side(f, obs->ped_half[f]), &c, &out);
-            int shown = obs->ped_wave[f] > 4 ? 4 : obs->ped_wave[f];
-            float along = layout->angle[ped_cell(k, PED_SIDE_E, 0)] * DEG2RAD;
-            float shift = (f % 2 == 0 ? 0.3f : -0.3f) * scale;
-            for (int i = 0; i < shown; i++) {
-                float d = ((float)i - (float)(shown - 1) / 2) * 0.65f * scale;
-                walker((Vector2){c.x + out.x * d + cosf(along) * shift,
-                                 c.y + out.y * d + sinf(along) * shift}, radius);
-            }
-        }
-        if (obs->ped_queue[f] > 0) {
-            half_geometry(layout, k, ped_side(f, 1), &c, &out);
-            Vector2 p = {c.x + out.x * 2.6f * scale, c.y + out.y * 2.6f * scale};
-            walker(p, radius * 1.2f);
-            const char *count = TextFormat("%d", (int)obs->ped_queue[f]);
-            text(small, count, p.x + out.x * 14 - 5, p.y + out.y * 14 - 9, INK);
-        }
-    }
-}
-
-/* Ambulance : rouge, liseré et croix blancs, quelle que soit la topologie. */
-static void draw_vehicle(const Layout *layout, const ObsVehicle *car, int v_max, float length,
-                         float thickness, bool outlined) {
-    bool ambulance = car->flags & OBS_VEH_AMBULANCE;
-    Color fill = ambulance ? AMBULANCE
-                 : car->flags & OBS_VEH_YIELDING ? YIELDING
-                                                 : speed_color(car->v, v_max);
-    float x = layout->x[car->cell], y = layout->y[car->cell], angle = layout->angle[car->cell];
-    if (outlined || ambulance) {
-        stroke(x, y, angle, length + 3, thickness + 3, MARKING);
-    }
-    stroke(x, y, angle, length, thickness, fill);
-    if (ambulance) {
-        float arm = 0.7f * (length < thickness ? length : thickness);
-        stroke(x, y, 0, arm, arm / 3, MARKING);
-        stroke(x, y, 90, arm, arm / 3, MARKING);
-    } else if (layout->scale >= DIGIT_SCALE_MIN) {
-        const char *digit = TextFormat("%" PRId32, car->v);
-        Vector2 size = MeasureTextEx(small, digit, (float)small.baseSize, 0);
-        text(small, digit, x - size.x / 2, y - size.y / 2, ink_on(fill));
-    }
-}
-
-static void draw_road(const View *view, LayoutArea area) {
-    /* Route à deux voies : marge à gauche pour le nom des voies. */
-    bool two_lanes = view->topo->lanes > 1 && !view->topo->ring && view->topo->branches == 0;
-    if (two_lanes) {
-        area.x += 60;
-        area.width -= 60;
-    }
-    Layout layout;
-    layout_init(&layout, view->topo, area);
-    float scale = layout.scale;
-    /* Un intervalle entre cases voisines, tant qu'il reste de la place pour le voir. */
-    float length = scale >= 6.0f ? scale - 2.0f : scale;
-    /* Au giratoire, les files sont voisines : pas d'épaisseur minimale. */
-    float thickness = length > THICKNESS_MIN || view->topo->branches > 0 ? length : THICKNESS_MIN;
-
-    if (two_lanes) {
-        /* Écarte la voie 1 pour que les deux voies ne se recouvrent pas. */
-        thickness = thickness > LANE_WIDTH ? thickness : LANE_WIDTH;
-        for (int c = 0; c < view->topo->cell_count; c++) {
-            layout.y[c] += (float)view->topo->cells[c].lane * (thickness + 2 - scale);
-        }
-    }
-    bool roundabout = view->topo->branches > 0;
-    if (roundabout) {
-        draw_roundabout(&layout);
-        draw_crosswalks(&layout);
-    } else {
-        for (int c = 0; c < view->topo->cell_count; c++) {
-            cell_rectangle(&layout, c, length, thickness, CELL);
-        }
-    }
-    if (view->obs == NULL) {
+/* Véhicules par voie (anneau ou route). */
+static void lane_counts(const View *view, int *lanes) {
+    const ObsTopology *topo = &view->source->topo;
+    lanes[0] = lanes[1] = 0;
+    if (topo->branches > 0) {
+        lanes[0] = view->obs->ring_ext;
+        lanes[1] = view->obs->ring_int;
         return;
     }
     for (int k = 0; k < view->obs->count; k++) {
-        draw_vehicle(&layout, &view->obs->vehicles[k], view->topo->v_max, length, thickness,
-                     roundabout);
-    }
-    if (roundabout) {
-        draw_walkers(&layout, view->obs);
-    }
-    if (two_lanes) {
-        int per_lane = view->topo->cell_count / view->topo->lanes;
-        float bottom = layout.y[0];
-        for (int lane = 0; lane < view->topo->lanes; lane++) {
-            float y = layout.y[lane * per_lane];
-            bottom = y > bottom ? y : bottom;
-            text_right(small, TextFormat("voie %d", lane), layout.x[0] - length / 2 - 10, y - 9,
-                       INK_SOFT);
-        }
-        float y = bottom + thickness / 2 + 8;
-        text(small, "0 →", layout.x[0] - length / 2, y, INK_SOFT);
-        text_right(small, TextFormat("%d", per_lane - 1), layout.x[per_lane - 1] + length / 2, y,
-                   INK_SOFT);
-    } else if (!view->topo->ring && view->topo->branches == 0) {
-        int last = view->topo->cell_count - 1;
-        float y = layout.y[0] + thickness / 2 + 8;
-        text(small, "case 0 →", layout.x[0] - length / 2, y, INK_SOFT);
-        text_right(small, TextFormat("case %d", last), layout.x[last] + length / 2, y, INK_SOFT);
+        lanes[topo->cells[view->obs->vehicles[k].cell].lane & 1]++;
     }
 }
 
-static void draw_header(const View *view, float width) {
+static void state_header(const View *view, float main_w) {
+    const ObsTopology *topo = &view->source->topo;
     const Observation *obs = view->obs;
-    const Timeline *timeline = view->timeline;
-
-    float x = MARGIN;
+    char phrase[160] = "En attente de la simulation";
+    const char *label[3] = {NULL, NULL, NULL};
+    char value[3][64];
+    int blocks = 0;
     if (obs != NULL) {
-        x += text(large, TextFormat("t = %" PRId64, obs->t), x, 24, INK) + 24;
-        const char *state = timeline->playing ? "lecture" : "en pause";
-        x += text(small, TextFormat("%s · %d pas/s", state, timeline_speed(timeline)), x, 34, INK_SOFT) + 24;
+        dashboard_phrase(topo, obs, phrase, sizeof phrase);
+        int lanes[2];
+        lane_counts(view, lanes);
+        int length = topo->branches > 0 ? GIR_RING : topo->cell_count / topo->lanes;
+        if (topo->lanes == 2) {
+            label[0] = topo->branches > 0 ? "Voie intérieure" : "Voie gauche";
+            label[1] = topo->branches > 0 ? "Voie extérieure" : "Voie droite";
+            snprintf(value[0], sizeof value[0], "%d / %d", lanes[1], length);
+            snprintf(value[1], sizeof value[1], "%d / %d", lanes[0], length);
+            blocks = 2;
+        } else {
+            label[0] = topo->ring ? "Sur l’anneau" : "Sur la route";
+            snprintf(value[0], sizeof value[0], "%d / %d", lanes[0], length);
+            blocks = 1;
+        }
+        label[blocks] = "En attente";
+        if (topo->branches > 0) {
+            int walking = 0;
+            for (int f = 0; f < PED_FLOWS; f++) {
+                walking += obs->ped_queue[f];
+            }
+            snprintf(value[blocks], sizeof value[0], "%d véhicules, %d piétons", (int)obs->queue,
+                     walking);
+        } else {
+            snprintf(value[blocks], sizeof value[0], "%d véhicules", (int)obs->queue);
+        }
+        blocks++;
+    }
+    float right = main_w - 20;
+    for (int i = blocks - 1; i >= 0; i--) {
+        float w = fmaxf(text_width(label[i], 13, false), text_width(value[i], 20, true));
+        right -= w;
+        text_draw(label[i], right, 151, 13, false, MUTED);
+        text_draw(value[i], right, 173.5f, 20, true, INK);
+        right -= 32;
+    }
+    const char *headline = view->headline != NULL ? view->headline : phrase;
+    int size = 28;
+    while (size > 16 && text_width(headline, size, true) > right - 20) {
+        size--;
+    }
+    text_draw(headline, 20, 148, size, true, INK);
+    float x = 20;
+    if (obs != NULL) {
+        x += text_draw(TextFormat("Pas %lld", (long long)obs->t), x, 177, 15, false, MUTED);
     }
     if (view->notice != NULL) {
-        text(small, view->notice, x, 34, view->warning ? WARNING : INK);
+        text_draw(TextFormat("%s%s", obs != NULL ? " · " : "", view->notice), x, 177, 15, false,
+                  view->warning ? STOP : MUTED);
     }
-    text_right(small, view->title, width - MARGIN, 24, INK);
-    int frame = (int)(10.0 * view->frame_ms + 0.5), work = (int)(10.0 * view->work_ms + 0.5);
-    text_right(small, TextFormat("image : %d,%d ms, dont dessin %d,%d ms", frame / 10, frame % 10,
-                                 work / 10, work % 10),
-               width - MARGIN, 48, INK_SOFT);
+}
 
-    if (obs == NULL) {
-        return;
-    }
-    text(small, TextFormat("%s de %d cases   ·   véhicules : %d   ·   processus véhicules : %d",
-                           view->topo->branches > 0 ? "giratoire"
-                           : view->topo->ring       ? "anneau"
-                                                    : "route", view->topo->cell_count, obs->active,
-                           obs->processes),
-         MARGIN, 80, INK);
-    /* Sur l'anneau, ni arrivée, ni file, ni sortie (D29). */
-    const char *counters =
-        view->topo->ring
-            ? TextFormat("passages : %" PRId64, obs->passages)
-            : TextFormat("file : %d   ·   arrivées : %" PRId64 "   ·   entrées : %" PRId64
-                         "   ·   sorties : %" PRId64 "   ·   perdues : %" PRId64,
-                         obs->queue, obs->arrivals, obs->entries, obs->exits, obs->lost);
-    text(small, counters, MARGIN, 106, INK);
+/* ---------- Scène ---------- */
 
-    /* Résumé toujours visible, tableau de bord replié ou non. */
-    Metrics m;
-    metrics_at(view->source, view->timeline->current, &m);
-    if (view->topo->branches == 0) {
-        text(small, TextFormat("débit : %.2f sortie/pas   ·   pertes : %.0f %%   ·   %s : %.0f %%"
-                               "   ·   à l'arrêt : %ld",
-                               m.exit_rate, 100 * m.loss_ratio, view->topo->ring ? "anneau" : "route",
-                               100 * m.occupancy, m.stopped),
-             MARGIN, 132, INK_SOFT);
-        return;
-    }
-    x = MARGIN;
-    x += text(small, TextFormat("int : %d/%d · ext : %d/%d", (int)obs->ring_int, GIR_RING,
-                                (int)obs->ring_ext, GIR_RING), x, 132, INK) + 12;
-    if (obs->inner_cycle) {
-        DrawRectangleRec((Rectangle){x, 129, 104, 24}, BADGE);
-        text(small, "CYCLE INT", x + 6, 132, SURFACE);
-        x += 116;
-    }
-    /* Gardes actives pendant le pas affiché. */
-    static const struct {
-        int bit;
-        const char *name;
-    } guards[] = {{OBS_SW_RING_PRIORITY, "prio"}, {OBS_SW_GUARANTEE, "G1+G2"},
-                  {OBS_SW_TOLERANT, "tol"}, {OBS_SW_ANTIFAMINE, "AF"}, {OBS_SW_C3, "C3"}};
-    char list[64] = "";
-    size_t used = 0;
-    for (size_t k = 0; k < sizeof guards / sizeof guards[0]; k++) {
-        if (obs->switches & guards[k].bit) {
-            used += (size_t)snprintf(list + used, sizeof list - used, " %s", guards[k].name);
+static const ObsVehicle *find_vehicle(const Observation *obs, int64_t id) {
+    int low = 0, high = obs->count - 1;
+    while (low <= high) {
+        int mid = (low + high) / 2;
+        if (obs->vehicles[mid].id == id) {
+            return &obs->vehicles[mid];
+        }
+        if (obs->vehicles[mid].id < id) {
+            low = mid + 1;
+        } else {
+            high = mid - 1;
         }
     }
-    text(small, TextFormat("gardes :%s   ·   débit : %.2f   ·   pertes : %.0f %%   ·   à l'arrêt : %ld",
-                           used > 0 ? list : " aucune (témoin)", m.exit_rate, 100 * m.loss_ratio,
-                           m.stopped), x, 132, INK_SOFT);
+    return NULL;
 }
 
-/* Panneau à droite : état de la simulation, remplissage du tampon, bouton d'arrêt. */
-static Rectangle stop_button(void) {
-    float x = (float)GetScreenWidth() - MARGIN - PANEL_WIDTH;
-    return (Rectangle){x, PANEL_TOP + 88, PANEL_WIDTH, 32};
-}
-
-bool draw_stop_clicked(void) {
-    return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-           CheckCollisionPointRec(GetMousePosition(), stop_button());
-}
-
-static void draw_panel(const Panel *panel) {
-    Rectangle button = stop_button();
-    float x = button.x, right = button.x + button.width;
-
-    text(small, TextFormat("simulation (pid %ld)", panel->pid), x, PANEL_TOP, INK_SOFT);
-    text(small, panel->state, x, PANEL_TOP + 22, panel->alert ? WARNING : INK);
-
-    text(small, "tampon", x, PANEL_TOP + 48, INK_SOFT);
-    text_right(small, TextFormat("%ld / %ld observations", panel->lead, panel->slots), right,
-               PANEL_TOP + 48, INK);
-    DrawRectangleRec((Rectangle){x, PANEL_TOP + 72, button.width, 6}, CELL);
-    float filled = (float)panel->lead / (float)panel->slots;
-    DrawRectangleRec((Rectangle){x, PANEL_TOP + 72, button.width * filled, 6}, INK_SOFT);
-
-    const char *label = panel->stop_sent ? "arrêt demandé" : "Arrêter la simulation";
-    float width = MeasureTextEx(small, label, (float)small.baseSize, 0).x;
-    Color ink = panel->can_stop ? INK : INK_SOFT;
-    if (panel->can_stop) {
-        bool over = CheckCollisionPointRec(GetMousePosition(), button);
-        DrawRectangleRec(button, over ? CELL : SURFACE);
-        DrawRectangleLinesEx(button, 1.5f, INK);
-    } else {
-        DrawRectangleRec(button, CELL);
+/* Voies pleines et à l'arrêt : boucle surlignée, sous les véhicules. */
+static unsigned deadlocked_lanes(const View *view) {
+    unsigned lanes = 0;
+    for (int k = 0; k < view->obs->count; k++) {
+        const ObsVehicle *car = &view->obs->vehicles[k];
+        if (obs_veh_state(car) == VEH_ST_DEADLOCK) {
+            lanes |= 1u << view->source->topo.cells[car->cell].lane;
+        }
     }
-    text(small, label, button.x + (button.width - width) / 2, button.y + 7, ink);
+    return lanes;
 }
 
-static bool button(Rectangle r, const char *label, bool active) {
-    bool over = active && CheckCollisionPointRec(GetMousePosition(), r);
-    DrawRectangleRec(r, over || !active ? CELL : SURFACE);
-    DrawRectangleLinesEx(r, 1.0f, active ? INK : INK_SOFT);
-    float width = MeasureTextEx(small, label, (float)small.baseSize, 0).x;
-    text(small, label, r.x + (r.width - width) / 2, r.y + (r.height - (float)small.baseSize) / 2,
-         active ? INK : INK_SOFT);
-    return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+/* Vrai si la case suivante porte aussi un véhicule en famine. */
+static bool famine_ahead(const ObsTopology *topo, const Observation *obs, int cell) {
+    int next = topo->cells[cell].next;
+    for (int k = 0; next >= 0 && k < obs->count; k++) {
+        if (obs->vehicles[k].cell == next) {
+            return obs_veh_state(&obs->vehicles[k]) == VEH_ST_FAMINE;
+        }
+    }
+    return false;
 }
 
-/* Réglages : boutons en direct avec canal de commande, sinon lecture seule. */
-static void draw_settings(const View *view, float x, float y, Action *action) {
-    static const struct {
-        int type;
-        const char *label, *on, *off;
-    } rows[] = {{CMD_SET_ALPHA, "α (arrivées)", NULL, NULL},
-                {CMD_SET_P, "p (freinage)", NULL, NULL},
-                {CMD_SET_GAMMA, "γ (ambulances)", NULL, NULL},
-                {CMD_SET_QMAX, "Q_max (file)", NULL, NULL},
-                {CMD_SET_RING_PRIORITY, "priorité anneau", "ON", "OFF"},
-                {CMD_SET_EXIT_LAP, "sortie occupée", "tour", "attente"},
-                {CMD_SET_FOLD_LAP, "rabattement", "ON", "OFF"},
-                {CMD_SET_BETA, "β (piétons)", NULL, NULL},
-                {CMD_SET_GARANTIE, "garantie G1+G2", "ON", "OFF"},
-                {CMD_SET_TOLERANTE, "tolérante", "ON", "OFF"},
-                {CMD_SET_ANTIFAMINE, "anti-famine", "ON", "OFF"},
-                {CMD_SET_REGLE_C3, "règle C3", "ON", "OFF"}};
-    bool live = view->source->live && view->source->cmd_fd >= 0 && !view->source->ended;
+static void vehicles(const View *view) {
+    const ObsTopology *topo = &view->source->topo;
+    const Observation *obs = view->obs, *prev = view->u < 1.0f ? view->prev : NULL;
+    float u = view->prev != NULL ? view->u : 1.0f;
+    static Pose pose[MAX_VEHICLES];
+    for (int k = 0; k < obs->count; k++) {
+        const ObsVehicle *car = &obs->vehicles[k];
+        const ObsVehicle *old = prev != NULL ? find_vehicle(prev, car->id) : NULL;
+        if (prev == NULL) {
+            layout_cell(topo, car->cell, &pose[k]);
+        } else {
+            layout_vehicle(topo, old, car, u, &pose[k]);
+        }
+        scene_car(&pose[k], car, view->time);
+    }
+    /* Sortis pendant ce pas : ils roulent jusqu'au bout avant de disparaître. */
+    for (int k = 0; prev != NULL && k < prev->count; k++) {
+        if (find_vehicle(obs, prev->vehicles[k].id) == NULL) {
+            Pose gone;
+            layout_vehicle(topo, &prev->vehicles[k], NULL, u, &gone);
+            scene_car(&gone, &prev->vehicles[k], view->time);
+        }
+    }
+    /* Nombre de pas d'attente, au-dessus de tous les véhicules : un seul par file, en tête, sinon
+       les étiquettes masquent les voitures. */
+    for (int k = 0; k < obs->count; k++) {
+        const ObsVehicle *car = &obs->vehicles[k];
+        if (obs_veh_state(car) == VEH_ST_FAMINE && !famine_ahead(topo, obs, car->cell)) {
+            const char *wait = TextFormat("%d", (int)car->wait_steps);
+            float w = text_width(wait, 14, true) + 6;
+            fill_round_rect(pose[k].x - w / 2, pose[k].y - 9, w, 18, 6, WHITE);
+            text_draw(wait, pose[k].x - w / 2 + 3, pose[k].y, 14, true, FAMINE);
+        }
+    }
+}
 
-    text(small, live ? "Réglages en direct" : "Réglages (lecture seule)", x, y, INK_SOFT);
-    y += 26;
-    for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++) {
-        if (!controls_available(view->topo, rows[k].type)) {
+/* Écart à l'axe d'une vague : d'un trottoir (±108) au milieu, puis à l'autre. */
+static float wave_offset(const View *view, long index, int flow, int half) {
+    const Source *source = view->source;
+    /* Pas écoulés dans cette moitié : l'observation ne porte pas la minuterie. */
+    long steps = 0, start = source_window_start(source, index, PED_WAVE_STEPS);
+    while (index - steps - 1 >= start && source_peek(source, index - steps - 1)->ped_half[flow] == half) {
+        steps++;
+    }
+    float progress = fminf(1.0f, (float)steps / PED_WAVE_STEPS);
+    float side = flow % 2 == 0 ? -1.0f : 1.0f;   /* sens S vers E : départ côté sortie */
+    return side * 108.0f * (half == 1 ? 1.0f - progress : -progress);
+}
+
+static void pedestrians(const View *view) {
+    const Observation *obs = view->obs, *prev = view->prev;
+    for (int f = 0; f < PED_FLOWS; f++) {
+        int branch = ped_branch(f);
+        float side = f % 2 == 0 ? -1.0f : 1.0f, x, y;
+        for (int j = 0; j < obs->ped_queue[f] && j < 6; j++) {
+            int column = j / 2;
+            layout_branch(branch, CROSSWALK_D - 8 + 16.0f * (float)(j % 2),
+                          side * (108.0f + 15.0f * (float)column), &x, &y);
+            scene_pedestrian(x, y, f + j);
+        }
+        int now = obs->ped_half[f];
+        int before = prev != NULL && view->u < 1.0f ? prev->ped_half[f] : now;
+        if (now == 0 && before == 0) {
             continue;
         }
-        double value = controls_value(view->controls, view->latest, rows[k].type);
-        text(small, rows[k].label, x, y + 3, INK);
-        Rectangle minus = {x + 160, y, 28, 24}, plus = {x + PANEL_WIDTH - 28, y, 28, 24};
-        if (rows[k].on != NULL) {
-            Rectangle toggle = {x + 160, y, PANEL_WIDTH - 160, 24};
-            if (button(toggle, value >= 0.5 ? rows[k].on : rows[k].off, live)) {
-                *action = (Action){rows[k].type, 1};
-            }
-        } else {
-            const char *shown = rows[k].type == CMD_SET_QMAX ? TextFormat("%.0f", value)
-                                                             : TextFormat("%.2f", value);
-            float width = MeasureTextEx(small, shown, (float)small.baseSize, 0).x;
-            text(small, shown, x + 160 + 70 - width / 2, y + 3, INK);
-            if (live && button(minus, "−", true)) {
-                *action = (Action){rows[k].type, -1};
-            }
-            if (live && button(plus, "+", true)) {
-                *action = (Action){rows[k].type, 1};
-            }
+        long earlier = prev != NULL && view->u < 1.0f ? view->index - 1 : view->index;
+        float from = before != 0 ? wave_offset(view, earlier, f, before) : side * 108.0f;
+        /* Arrivée au trottoir d'en face, ou reprise (version tolérante) vers celui de départ. */
+        float to = now != 0 ? wave_offset(view, view->index, f, now)
+                            : before == 2 ? -side * 108.0f : side * 108.0f;
+        float offset = from + (to - from) * (view->u < 1.0f ? view->u : 1.0f);
+        int wave = now != 0 ? obs->ped_wave[f] : prev->ped_wave[f];
+        for (int j = 0; j < wave && j < 4; j++) {
+            layout_branch(branch, CROSSWALK_D - 11 + 7.0f * (float)j,
+                          offset + (j % 2 ? 7.0f : -7.0f), &x, &y);
+            scene_pedestrian(x, y, f + j);
         }
-        y += ROW;
-    }
-    const char *fixed = view->topo->branches > 0
-                            ? TextFormat("Fixes : n = %d, N = %d, L = %d", GIR_BRANCHES, GIR_RING,
-                                         BRANCH_LEN_IN)
-                            : TextFormat("Fixes : L = %d, k = %d",
-                                         view->topo->cell_count / view->topo->lanes,
-                                         view->topo->lanes);
-    text(small, fixed, x, y + 4, INK_SOFT);
-    if (view->topo->branches > 0 && view->obs != NULL) {
-        int waiting = 0, crossing = 0;
-        for (int f = 0; f < PED_FLOWS; f++) {
-            waiting += view->obs->ped_queue[f];
-            crossing += view->obs->ped_wave[f];
-        }
-        text(small, TextFormat("piétons : %d en file, %d en traversée", waiting, crossing), x,
-             y + 26, INK);
-        text(small, TextFormat("traversés %" PRId64 " · perdus %" PRId64, view->obs->ped_crossed,
-                               view->obs->ped_lost), x, y + 48, INK_SOFT);
     }
 }
+
+/* Calque SE : sections critiques et processus, sur la même scène. */
+static void se_layer(const View *view) {
+    const ObsTopology *topo = &view->source->topo;
+    const Observation *obs = view->obs;
+    if (topo->branches > 0) {
+        stroke_circle(750, 500, RING_R_OUTER, 44, 0, 0, Fade(RGB(0x3E5C7E), 0.22f));
+        stroke_circle(750, 500, RING_R_INNER, 44, 0, 0, Fade(RGB(0x3E5C7E), 0.34f));
+        for (int b = 0; b < GIR_BRANCHES; b++) {
+            float x0, y0, x1, y1;
+            for (int s = 0; s < 2; s++) {
+                bool busy = false;
+                for (int f = 2 * b; f < 2 * b + 2; f++) {
+                    busy |= obs->ped_half[f] != 0 && ped_side(f, obs->ped_half[f]) == s;
+                }
+                float side = s == PED_SIDE_E ? 1.0f : -1.0f;
+                layout_branch(b, CROSSWALK_D, side * 4, &x0, &y0);
+                layout_branch(b, CROSSWALK_D, side * 78, &x1, &y1);
+                stroke_line(x0, y0, x1, y1, 38, 0, 0,
+                            Fade(busy ? STOP : RGB(0x3E5C7E), busy ? 0.55f : 0.25f));
+            }
+            /* Lignes d'entrée : ambre quand un véhicule y est arrêté. */
+            for (int lane = 0; lane < 2; lane++) {
+                int cell = gir_entry_cell(2 * b + lane, BRANCH_LEN_IN - 1);
+                bool waiting = false;
+                for (int k = 0; k < obs->count; k++) {
+                    waiting |= obs->vehicles[k].cell == cell && obs->vehicles[k].v == 0;
+                }
+                float offset = lane == 0 ? FILE_FAR : FILE_NEAR;
+                layout_branch(b, 208, offset - 17, &x0, &y0);
+                layout_branch(b, 208, offset + 17, &x1, &y1);
+                stroke_line(x0, y0, x1, y1, 7, 0, 0, waiting ? FAMINE : WHITE);
+            }
+        }
+    }
+}
+
+static void se_text(const View *view) {
+    const Observation *obs = view->obs;
+    bool gir = view->source->topo.branches > 0;
+    char line[3][128];
+    if (obs->processes > 0) {
+        snprintf(line[0], sizeof line[0], "Processus : %d véhicules%s", (int)obs->processes,
+                 gir ? " + 8 flux piétons" : "");
+    } else {
+        snprintf(line[0], sizeof line[0], "Version séquentielle : aucun processus véhicule");
+    }
+    int lines = 1;
+    if (gir) {
+        bool g2 = (obs->switches & (OBS_SW_GUARANTEE | OBS_SW_TOLERANT)) != 0;
+        snprintf(line[1], sizeof line[1], g2 ? "G2 : au plus %d véhicules par voie d’anneau"
+                                             : "Sans G2 : une voie peut atteindre %d",
+                 g2 ? GIR_RING - 1 : GIR_RING);
+        snprintf(line[2], sizeof line[2], "Passage en rouge : moitié occupée par des piétons");
+        lines = 3;
+    }
+    fill_round_rect(8, 199, 340, 8 + 19.0f * (float)lines, 6, Fade(WHITE, 0.92f));
+    for (int i = 0; i < lines; i++) {
+        text_draw(line[i], 16, 212 + 19.0f * (float)i, 13, false, INK);
+    }
+}
+
+/* <svg preserveAspectRatio="xMidYMid slice"> dans un cadre de 700 px de haut ; la route, dont les
+   rangées occupent toute la largeur, est montrée entière. */
+static void scene(const View *view, float main_w) {
+    const ObsTopology *topo = &view->source->topo;
+    const Rectangle box = {0, 191, main_w, 700};
+    bool gir = topo->branches > 0;
+    float scale = gir ? fmaxf(box.width / 1500, box.height / 1000)
+                      : fminf(box.width / 1500, box.height / 1000);
+    float left = box.x + (box.width - 1500 * scale) / 2, top = box.y + (box.height - 1000 * scale) / 2;
+    Rectangle clip = box;
+    if (!gir) {
+        fill_rect(box.x, box.y, box.width, box.height, RGB(0x8DA468));
+        clip = (Rectangle){left, fmaxf(box.y, top), 1500 * scale, fminf(box.height, 1000 * scale)};
+    }
+    BeginScissorMode((int)(origin.x + clip.x * zoom), (int)(origin.y + clip.y * zoom),
+                     (int)lroundf(clip.width * zoom), (int)lroundf(clip.height * zoom));
+    rlPushMatrix();
+    rlTranslatef(left, top, 0);
+    rlScalef(scale, scale, 1);
+    scene_background(topo);
+    if (view->obs != NULL) {
+        unsigned locked = deadlocked_lanes(view);
+        const float radius[2] = {RING_R_OUTER, RING_R_INNER};
+        for (int lane = 0; lane < 2; lane++) {
+            if (locked & (1u << lane)) {
+                stroke_circle(750, 500, radius[lane], 40, 0, 0, Fade(STOP, 0.55f));
+            }
+        }
+        vehicles(view);
+        if (gir) {
+            pedestrians(view);
+        }
+    }
+    scene_foreground(topo);
+    if (view->obs != NULL) {
+        unsigned locked = deadlocked_lanes(view);
+        for (int lane = 0; lane < 2; lane++) {
+            float r = lane == 0 ? RING_R_OUTER : RING_R_INNER;
+            for (int i = 0; (locked & (1u << lane)) && i < 4; i++) {
+                float x = 750 + r * cosf(PI / 4 + PI / 2 * i), y = 500 + r * sinf(PI / 4 + PI / 2 * i);
+                fill_circle(x, y, 17, WHITE);
+                text_draw("✕", x - text_width("✕", 26, true) / 2, y, 26, true, STOP);
+            }
+        }
+        if (view->se_layer) {
+            se_layer(view);
+        }
+    }
+    rlPopMatrix();
+    EndScissorMode();
+    if (view->obs != NULL && view->se_layer) {
+        se_text(view);
+    }
+}
+
+static void legend(const View *view, float main_w) {
+    const float y = 908;
+    float x = 20;
+    x += text_draw("Fluide : couleurs naturelles", x, y, 15, false, INK) + 20;
+    x += text_draw("Ralenti : feux stop allumés", x, y, 15, false, INK) + 20;
+    x += text_draw("○", x, y, 15, true, FAMINE);
+    x += text_draw(" Famine (≥ 10 pas)", x, y, 15, false, INK) + 20;
+    x += text_draw("✕", x, y, 15, true, STOP);
+    x += text_draw(" Interblocage", x, y, 15, false, INK) + 20;
+    if (view->message != NULL) {
+        text_draw(view->message, 20, 893, 13, false, INK);
+    }
+    const char *last = "Piétons en attente : visibles aux passages";
+    if (view->source->topo.branches > 0 && x + text_width(last, 15, false) < main_w) {
+        text_draw(last, x, y, 15, false, MUTED);
+    }
+}
+
+/* ---------- Paramètres ---------- */
+
+static bool enabled(const View *view, int type) {
+    return view->live && view->latest != NULL && controls_available(&view->source->topo, type);
+}
+
+static double setting(const View *view, int type) {
+    return view->latest != NULL ? controls_value(view->controls, view->latest, type) : 0.0;
+}
+
+static void slider(const View *view, float x, float y, int type, const char *name,
+                   const char *symbol, double min, double max, double step) {
+    bool available = view->latest != NULL && controls_available(&view->source->topo, type);
+    double current = setting(view, type);
+    Color ink = available ? INK : MUTED;
+    const char *value = !available ? "—"
+                        : type == CMD_SET_QMAX ? TextFormat("%.0f", current)
+                                               : TextFormat("%.2f", current);
+    char french[16];
+    snprintf(french, sizeof french, "%s", value);
+    for (char *c = french; *c != '\0'; c++) {
+        *c = *c == '.' ? ',' : *c;
+    }
+    float w = text_draw(name, x, y, 15, false, ink);
+    text_draw(symbol, x + w, y, 15, false, MUTED);
+    text_draw(french, x + 280 - text_width(french, 15, true), y, 15, true, ink);
+    float fraction = available ? (float)fmin(1.0, fmax(0.0, (current - min) / (max - min))) : 0.0f;
+    float track = y + 23, thumb = x + 10 + fraction * 262.5f;
+    fill_round_rect(x + 3, track - 4, 277.5f, 8, 4, RGB(0xEFEFEF));
+    stroke_round_rect(x + 3.5f, track - 3.5f, 276.5f, 7, 3.5f, 1, RGB(0xB2B2B2));
+    fill_round_rect(x + 3, track - 4, thumb - x - 3, 8, 4, ink);
+    fill_circle(thumb, track, 7.5f, ink);
+
+    if (enabled(view, type) && clicked((Rectangle){x, track - 11, 280, 22})) {
+        dragging = type;
+    }
+    if (dragging == type && enabled(view, type) && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+        double f = fmin(1.0, fmax(0.0, (pointer().x - x - 10) / 262.5));
+        double next = round((min + f * (max - min)) / step) * step;
+        next = round(next * 100.0) / 100.0;
+        if (fabs(next - current) > 1e-9) {
+            action = (Action){ACTION_SET, type, next};
+        }
+    }
+}
+
+static void toggle(const View *view, float x, float y, int type, const char *name) {
+    bool available = view->latest != NULL && controls_available(&view->source->topo, type);
+    bool on = available && setting(view, type) >= 0.5;
+    text_draw(name, x, y, 15, false, available ? INK : MUTED);
+    const char *state = on ? "Oui" : "Non";
+    float pill = x + 280 - 36;
+    text_draw(state, pill - 8 - text_width(state, 13, false), y, 13, false, MUTED);
+    fill_round_rect(pill, y - 10, 36, 20, 10, on ? INK : RGB(0x8A9096));
+    fill_circle(pill + (on ? 26 : 10), y, 8, WHITE);
+    fill_rect(x, y + 22, 280, 1, RULE);
+    if (enabled(view, type)) {
+        click((Rectangle){x, y - 22, 280, 44}, ACTION_SET, type, on ? 0 : 1);
+    }
+}
+
+/* Les deux politiques s'excluent ; un second clic sur l'active les coupe toutes (témoin). */
+static void policy(const View *view, Rectangle r, int type, const char *label) {
+    bool available = view->latest != NULL && controls_available(&view->source->topo, type);
+    bool on = available && setting(view, type) >= 0.5;
+    button(r, label, on ? INK : WHITE, on ? INK : EDGE, on ? WHITE : available ? INK : MUTED);
+    if (enabled(view, type)) {
+        click(r, ACTION_SET, type, on ? 0 : 1);
+    }
+}
+
+static void aside(const View *view) {
+    const float left = CANVAS_W - ASIDE_W, x = left + 21;
+    fill_rect(left, 125, ASIDE_W, 802, ASIDE);
+    fill_rect(left, 125, 1, 802, RULE);
+    text_draw("Paramètres", x, 147, 18, true, INK);
+    slider(view, x, 183, CMD_SET_ALPHA, "Arrivées de véhicules ", "(α)", 0, 1, 0.05);
+    slider(view, x, 243, CMD_SET_P, "Freinage aléatoire ", "(p)", 0, 1, 0.05);
+    slider(view, x, 302.5f, CMD_SET_BETA, "Flux de piétons ", "(β)", 0, 1, 0.05);
+    slider(view, x, 362.5f, CMD_SET_QMAX, "File maximale par voie ", "(Q_max)", 1, 30, 1);
+
+    text_draw("Politique d’anneau", x, 429.5f, 18, true, INK);
+    policy(view, (Rectangle){x, 452, 140, 44}, CMD_SET_GARANTIE, "Garantie G1+G2");
+    policy(view, (Rectangle){x + 140, 452, 140, 44}, CMD_SET_TOLERANTE, "Tolérante (ε, H)");
+
+    text_draw("Arbitrage et priorités", x, 526.5f, 18, true, INK);
+    toggle(view, x, 560, CMD_SET_RING_PRIORITY, "Priorité anneau");
+    toggle(view, x, 604, CMD_SET_EXIT_LAP, "Sortie : tour");
+    toggle(view, x, 648, CMD_SET_FOLD_LAP, "Rabattement");
+    toggle(view, x, 692, CMD_SET_ANTIFAMINE, "Anti-famine");
+    toggle(view, x, 736, CMD_SET_REGLE_C3, "Règle C3 (piétons)");
+
+    Rectangle reset = {x, 780, 136, 44}, stop = {x + 144, 780, 136, 44};
+    button(reset, "Réinitialiser", WHITE, EDGE, view->live ? INK : MUTED);
+    button(stop, "Arrêter", WHITE, view->live ? STOP : EDGE, view->live ? STOP : MUTED);
+    if (view->live) {
+        click(reset, ACTION_RESET, 0, 0);
+        click(stop, ACTION_STOP, 0, 0);
+    }
+}
+
+/* ---------- Courbes ---------- */
 
 typedef struct {
-    const char *title, *format;
-    double value[GRAPH_POINTS];
-    double other[GRAPH_POINTS];   /* seconde courbe, si two */
-    bool two;
+    float value[CHART_SPAN + 1];
+    int count;
 } Series;
 
-/* first, last : t de la première et de la dernière observation tracées. */
-static void plot(const Series *series, int count, long first, long last, Rectangle r) {
-    DrawRectangleLinesEx(r, 1.0f, CELL);
-    double min = series->value[0], max = series->value[0];
-    for (int i = 0; i < count; i++) {
-        min = fmin(min, series->value[i]);
-        max = fmax(max, series->value[i]);
-        if (series->two) {
-            min = fmin(min, series->other[i]);
-            max = fmax(max, series->other[i]);
+static void chart(int index, const char *name, const char *value, const char *unit,
+                  const Series *series, const Series *second, float max, const char *bounds,
+                  const char *range) {
+    const float cell = CANVAS_W / 4, x = index * cell, left = x + 15, width = cell - 29;
+    const float top = 964.5f;
+    fill_rect(x, 927, 1, 128, RULE);
+    text_draw(name, left, 947, 15, false, INK);
+    float uw = text_width(unit, 15, false);
+    text_draw(unit, left + width - uw, 952, 15, false, INK);
+    text_draw(value, left + width - uw - text_width(value, 20, true), 950.5f, 20, true, INK);
+    stroke_line(left, top + 55, left + width, top + 55, 1, 0, 0, EDGE);
+    const Series *all[2] = {series, second};
+    for (int s = 0; s < 2 && all[s] != NULL; s++) {
+        Path path = {0};
+        for (int i = 0; i < all[s]->count; i++) {
+            float v = fminf(1.0f, all[s]->value[i] / max);
+            path_add(&path, left + (float)i * width / CHART_SPAN, top + 54 - 50 * v);
+        }
+        if (path.n > 1) {
+            stroke_path(&path, false, 1.5f, s == 0 ? 0 : 5, s == 0 ? 0 : 3, s == 0 ? INK : MUTED);
         }
     }
-    text(small, series->title, r.x + 6, r.y + 4, INK_SOFT);
-    text_right(small, TextFormat(series->format, series->value[count - 1]), r.x + r.width - 6,
-               r.y + 4, INK);
-    char low[32], high[32];
-    snprintf(low, sizeof low, series->format, min);
-    snprintf(high, sizeof high, series->format, max);
-    text(small, TextFormat("min %s · max %s", low, high), r.x + 6, r.y + 24, INK_SOFT);
-    text(small, TextFormat("t = %ld à %ld", first, last), r.x + 6, r.y + r.height - 20, INK_SOFT);
-    float top = r.y + 48, height = r.height - 72;
-    for (int curve = 0; curve < (series->two ? 2 : 1); curve++) {
-        const double *v = curve == 0 ? series->value : series->other;
-        Color color = curve == 0 ? speed_color(1, 2) : PEDESTRIAN;
-        for (int i = 1; i < count && max > 0.0; i++) {
-            Vector2 a = {r.x + r.width * (float)(i - 1) / (GRAPH_POINTS - 1),
-                         top + height * (1.0f - (float)(v[i - 1] / max))};
-            Vector2 b = {r.x + r.width * (float)i / (GRAPH_POINTS - 1),
-                         top + height * (1.0f - (float)(v[i] / max))};
-            DrawLineEx(a, b, 2.0f, color);
-        }
-    }
+    text_draw(bounds, left, 1036, 12, false, MUTED);
+    text_draw(range, left + width - text_width(range, 12, false), 1036, 12, false, MUTED);
 }
 
-/* Courbes des GRAPH_POINTS observations gardées qui finissent à l'observation affichée. */
-static void draw_graphs(const View *view, Rectangle band) {
-    static Series series[4] = {{.title = "sorties / pas", .format = "%.2f"},
-                               {.format = "%.0f"},
-                               {.format = "%.0f"},
-                               {.title = "vitesse moyenne", .format = "%.1f"}};
-    bool roundabout = view->topo->branches > 0;
-    long last = view->timeline->current;
-    long first = last - GRAPH_POINTS + 1 > view->source->first ? last - GRAPH_POINTS + 1
-                                                               : view->source->first;
-    Metrics m = {0};
-    int count = 0;
-    for (long i = first; i <= last; i++, count++) {
-        metrics_at(view->source, i, &m);
-        series[0].value[count] = m.exit_rate;
-        series[1].value[count] = 100 * (roundabout ? m.occ_int : m.occupancy);
-        series[1].other[count] = 100 * m.occ_ext;
-        series[2].value[count] = (double)m.queue;
-        series[3].value[count] = m.speed;
+static void charts(const View *view) {
+    fill_rect(0, 927, CANVAS_W, 1, RULE);
+    const ObsTopology *topo = &view->source->topo;
+    bool gir = topo->branches > 0;
+    Series rate = {0}, occupancy = {0}, inner = {0}, queues = {0}, speed = {0};
+    Metrics now = {0};
+    float max_rate = 1, max_queue = 10;
+    char range[64] = "";
+    if (view->obs != NULL) {
+        long from = source_window_start(view->source, view->index, CHART_SPAN);
+        for (long i = from; i <= view->index; i++) {
+            metrics_at(view->source, i, &now);
+            int n = (int)(i - from);
+            rate.value[n] = (float)now.exit_rate;
+            occupancy.value[n] = (float)(100 * (gir ? now.occ_int : now.occupancy));
+            inner.value[n] = (float)(100 * now.occ_ext);
+            queues.value[n] = (float)now.queue;
+            speed.value[n] = (float)now.speed;
+            max_rate = fmaxf(max_rate, rate.value[n]);
+            max_queue = fmaxf(max_queue, queues.value[n]);
+        }
+        rate.count = occupancy.count = inner.count = queues.count = speed.count =
+            (int)(view->index - from) + 1;
+        snprintf(range, sizeof range, "pas %lld à %lld",
+                 (long long)source_peek(view->source, from)->t, (long long)view->obs->t);
     }
-    series[1].two = roundabout;
-    series[1].title = roundabout ? "occup. % : int, ext" : "occupation (%)";
-    static char queue_title[48];
-    snprintf(queue_title, sizeof queue_title, "file (pertes : %ld)", m.lost);
-    series[2].title = queue_title;
-    DrawRectangleRec(band, SURFACE);
-    float width = (band.width - 30) / 4;
-    long t_first = (long)source_peek(view->source, first)->t;
-    long t_last = (long)source_peek(view->source, last)->t;
+    max_rate = ceilf(max_rate);
+    max_queue = 10 * ceilf(max_queue / 10);
+    float max_speed = view->source->topo.v_max > 0 ? (float)view->source->topo.v_max : 5;
+    char text[5][48];
+    snprintf(text[0], sizeof text[0], "%.2f", now.exit_rate);
+    if (gir) {
+        snprintf(text[1], sizeof text[1], "%.0f / %.0f", 100 * now.occ_int, 100 * now.occ_ext);
+    } else {
+        snprintf(text[1], sizeof text[1], "%.0f", 100 * now.occupancy);
+    }
+    snprintf(text[2], sizeof text[2], "%ld", now.queue);
+    snprintf(text[3], sizeof text[3], "%.1f", now.speed);
     for (int k = 0; k < 4; k++) {
-        plot(&series[k], count, t_first, t_last,
-             (Rectangle){band.x + (float)k * (width + 10), band.y, width, band.height});
+        for (char *c = text[k]; *c != '\0'; c++) {
+            *c = *c == '.' ? ',' : *c;
+        }
     }
-}
-
-static void draw_footer(const View *view, float width, float height) {
-    const Timeline *timeline = view->timeline;
-    float y = height - FOOTER + 10;
-
-    float x = MARGIN;
-    x += text(small, "vitesse :", x, y, INK_SOFT) + 12;
-    for (int v = 0; v <= view->topo->v_max; v++) {
-        Color fill = speed_color(v, view->topo->v_max);
-        DrawRectangleRec((Rectangle){x, y - 2, 26, 22}, fill);
-        const char *digit = TextFormat("%d", v);
-        text(small, digit, x + 13 - MeasureTextEx(small, digit, (float)small.baseSize, 0).x / 2, y,
-             ink_on(fill));
-        x += 28;
-    }
-    x += 10 + text(small, "cases par pas (0 : arrêté)", x + 10, y, INK_SOFT) + 20;
-    if (view->topo->lanes > 1 && view->topo->branches == 0) {
-        DrawRectangleRec((Rectangle){x, y - 2, 22, 22}, AMBULANCE);
-        x += 28 + text(small, "ambulance", x + 28, y, INK_SOFT) + 16;
-        DrawRectangleRec((Rectangle){x, y - 2, 22, 22}, YIELDING);
-        text(small, "rangé", x + 28, y, INK_SOFT);
-    }
-
-    /* Position dans l'enregistrement ; en direct, parmi les observations gardées. */
-    float bar_y = y + 40, bar_width = width - 2 * MARGIN;
-    DrawRectangleRec((Rectangle){MARGIN, bar_y, bar_width, 4}, CELL);
-    if (timeline->count - timeline->first > 1) {
-        float done = (float)(timeline->current - timeline->first) /
-                     (float)(timeline->count - 1 - timeline->first);
-        DrawRectangleRec((Rectangle){MARGIN, bar_y, bar_width * done, 4}, INK_SOFT);
-    }
-    const char *position = TextFormat("observation %ld / %ld",
-                                      timeline->count > 0 ? timeline->current + 1 : 0, timeline->count);
-    if (view->panel != NULL) {
-        position = TextFormat("observation %ld / %ld lues (%ld gardées)",
-                              timeline->count > 0 ? timeline->current + 1 : 0, timeline->count,
-                              timeline->count - timeline->first);
-    }
-    text_right(small, position, width - MARGIN, y, INK_SOFT);
-
-    const char *help = "Espace : lecture ou pause   ·   ← → : un pas   ·   + − : vitesse   ·   "
-                       "Début, Fin   ·   D : tableau de bord   ·   H : graphes   ·   F12   ·   Échap";
-    text(small, view->message != NULL ? view->message : help, MARGIN, bar_y + 22, INK_SOFT);
+    chart(0, "Débit", text[0], " sorties/pas", &rate, NULL, max_rate,
+          TextFormat("0 à %.0f", max_rate), range);
+    chart(1, "Occupation", text[1], gir ? " % int / ext" : " %", &occupancy, gir ? &inner : NULL,
+          100, gir ? "0 à 100 · ext en tirets" : "0 à 100", range);
+    chart(2, "Files d’attente", text[2], " véhicules", &queues, NULL, max_queue,
+          TextFormat("0 à %.0f", max_queue), range);
+    chart(3, "Vitesse moyenne", text[3], " cellules/pas", &speed, NULL, max_speed,
+          TextFormat("0 à %.0f", max_speed), range);
 }
 
 Action draw_view(const View *view) {
-    float width = (float)GetScreenWidth(), height = (float)GetScreenHeight();
-    Action action = {0, 0};
-    ClearBackground(SURFACE);
-    bool ready = view->obs != NULL;
-    bool dashboard = view->dashboard && ready;
-    float graphs = view->graphs && ready ? GRAPHS_HEIGHT : 0;
-    float column = dashboard ? PANEL_WIDTH + 20 : 0;
-    LayoutArea area = {MARGIN, HEADER, width - 2 * MARGIN - column,
-                       height - HEADER - FOOTER - graphs};
-    draw_road(view, area);
-    draw_header(view, width);
-    float x = width - MARGIN - PANEL_WIDTH;
-    if (dashboard) {
-        if (view->panel != NULL) {
-            draw_panel(view->panel);
-        }
-        draw_settings(view, x, view->panel != NULL ? PANEL_TOP + PANEL_HEIGHT : PANEL_TOP, &action);
+    zoom = fminf(GetScreenWidth() / CANVAS_W, GetScreenHeight() / CANVAS_H);
+    origin = (Vector2){floorf((GetScreenWidth() - CANVAS_W * zoom) / 2), 0};
+    text_set_zoom(zoom);
+    action = (Action){ACTION_NONE, 0, 0};
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+        dragging = 0;
     }
-    if (ready) {
-        float buttons = view->dashboard ? x - 250 : width - MARGIN - 240;
-        if (button((Rectangle){buttons, 20, 130, 26},
-                   view->dashboard ? "Replier (D)" : "Déplier (D)", true)) {
-            action = (Action){ACTION_DASHBOARD, 0};
-        }
-        if (button((Rectangle){buttons + 140, 20, 100, 26}, "Graphes (H)", true)) {
-            action = (Action){ACTION_GRAPHS, 0};
-        }
+
+    ClearBackground(PAGE);
+    rlPushMatrix();
+    rlTranslatef(origin.x, origin.y, 0);
+    rlScalef(zoom, zoom, 1);
+    float main_w = view->dashboard ? CANVAS_W - ASIDE_W : CANVAS_W;
+    tabs(view);
+    toolbar(view);
+    state_header(view, main_w);
+    scene(view, main_w);
+    legend(view, main_w);
+    if (view->dashboard) {
+        aside(view);
     }
-    if (graphs > 0) {
-        draw_graphs(view, (Rectangle){MARGIN, height - FOOTER - graphs, width - 2 * MARGIN - column,
-                                      graphs - 6});
+    if (view->graphs) {
+        charts(view);
     }
-    draw_footer(view, width, height);
+    rlPopMatrix();
     return action;
 }

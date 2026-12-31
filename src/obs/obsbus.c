@@ -348,7 +348,7 @@ int tap_next(ObsTap *tap, Observation *obs, int timeout_ms) {
     *obs = shared->ring[tap->read % OBS_SLOTS];
 #ifdef VERIFS
     assert(written - tap->read >= 1 && written - tap->read <= OBS_SLOTS);
-    assert(tap->read == 0 || obs->t == tap->last_t + 1);
+    assert(tap->read == 0 || obs->t == tap->last_t + 1 || obs->t == 0);
 #endif
     tap->read++;
     tap->last_t = obs->t;

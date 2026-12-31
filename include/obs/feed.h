@@ -20,9 +20,15 @@ typedef struct {
 } Feed;
 
 int feed_open(Feed *feed, const Params *params, const Options *options);
+enum {
+    FEED_STOP,       /* la simulation doit s'arrêter */
+    FEED_STEP,       /* faire le pas suivant */
+    FEED_RESET       /* repartir de t = 0 (CMD_RESET), réglages en vigueur conservés */
+};
 /* Début du pas t : applique les commandes reçues (journalisées dans log) et, en mode continu,
-   attend que l'affichage ait rattrapé. Faux : la simulation doit s'arrêter. */
-bool feed_step_begin(Feed *feed, Params *params, long t, FILE *log);
+   attend que l'affichage ait rattrapé. Les commandes qui suivent un CMD_RESET restent dans le
+   tube. Renvoie FEED_*. */
+int feed_step_begin(Feed *feed, Params *params, long t, FILE *log);
 void feed_publish(Feed *feed, const State *state, int processes);
 int feed_close(Feed *feed, int cause);
 

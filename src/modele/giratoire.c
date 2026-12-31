@@ -1,5 +1,5 @@
-/* Rôle : règles du giratoire à deux voies, sans piétons ni ambulance.
- * Décisions : R21, R23 à R25, R60, R62, R67, R68, R74 ; D13, D26, D27.
+/* Rôle : règles du giratoire à deux voies, avec piétons et ambulances.
+ * Décisions : R21, R23 à R25, R50, R56, R60, R62, R64, R67, R68, R74 ; D13, D26, D27.
  * Invariants : un véhicule par cellule ; les trajets d'un même pas sont disjoints (donc ni
  *   collision ni traversée) ; arrivées = entrées + en file + perdues.
  */
@@ -28,6 +28,69 @@ int gir_lane_count(const State *state, int lane) {
         count += state->occ[gir_ring_cell(lane, pos)] != CELL_FREE;
     }
     return count;
+}
+
+/* Cellule adjacente de même position sur l'autre voie (anneau ou branche), -1 sinon. */
+static int gir_side_cell(const State *state, int x) {
+    const Cell *cell = &state->graph.cells[x];
+    if (cell->type == CELL_RING) {
+        return cell->lane == 0 ? cell->left : cell->right;
+    }
+    if (cell->type == CELL_ENTRY) {
+        int file = 2 * cell->branch + cell->lane;
+        int pos = x - gir_entry_cell(file, 0);
+        return gir_entry_cell(2 * cell->branch + (1 - cell->lane), pos);
+    }
+    if (cell->type == CELL_EXIT) {
+        int file = 2 * cell->branch + cell->lane;
+        int pos = x - gir_exit_cell(file, 0);
+        return gir_exit_cell(2 * cell->branch + (1 - cell->lane), pos);
+    }
+    return -1;
+}
+
+/* Cellule d = 1, 2, ... cases derrière x le long de sa voie, -1 au-delà. */
+static int gir_prev_cell(const State *state, int x, int d) {
+    const Cell *cell = &state->graph.cells[x];
+    if (cell->type == CELL_RING) {
+        int lane = cell->lane;
+        int pos = x % GIR_RING;
+        return gir_ring_cell(lane, (pos - d + GIR_RING) % GIR_RING);
+    }
+    if (cell->type == CELL_ENTRY) {
+        int file = 2 * cell->branch + cell->lane;
+        int pos = x - gir_entry_cell(file, 0);
+        return d <= pos ? gir_entry_cell(file, pos - d) : -1;
+    }
+    if (cell->type == CELL_EXIT) {
+        int file = 2 * cell->branch + cell->lane;
+        int pos = x - gir_exit_cell(file, 0);
+        if (d <= pos) {
+            return gir_exit_cell(file, pos - d);
+        }
+        int from_ring = d - pos - 1;
+        int exit_pos = gir_exit_pos(cell->branch);
+        return gir_ring_cell(0, (exit_pos - from_ring + GIR_RING) % GIR_RING);
+    }
+    (void)state;
+    return -1;
+}
+
+/* Id de la première ambulance derrière x dans le voisinage de cession, 0 : aucune. */
+static long gir_ambulance_behind(const State *state, int x) {
+    int radius = YIELD_RADIUS(state->params->v_max);
+    for (int d = 1; d <= radius; d++) {
+        int prev = gir_prev_cell(state, x, d);
+        if (prev < 0) {
+            break;
+        }
+        int i = state->occ[prev];
+        if (i != CELL_FREE && state->vehicles[i].active &&
+            state->vehicles[i].cls == VEH_CLASS_AMBULANCE) {
+            return state->vehicles[i].id;
+        }
+    }
+    return 0;
 }
 
 /* R72 : rabattement devenu prioritaire, le véhicule ne repart plus pour un tour. */
@@ -162,13 +225,35 @@ void gir_compute(State *state, int i, double u) {
     int v = clamp_c3(state, car, limited_velocity(params, car->v, g, u));
 
     car->change = false;
+    car->heir = false;
+    car->yielding = false;
+    car->amb_seen = 0;
     car->v_stay = v;
     state->vnew[i] = v;
+
+    /* R50, R56 : un véhicule normal devant une ambulance tente de libérer sa case. */
+    if (params->priority && car->cls != VEH_CLASS_AMBULANCE) {
+        long amb = gir_ambulance_behind(state, car->x);
+        if (amb != 0) {
+            car->amb_seen = amb;
+            int side = gir_side_cell(state, car->x);
+            if (side >= 0 && state->occ[side] == CELL_FREE &&
+                !(state->gate[side] & GATE_TOKEN)) {
+                int g_side = route_gap(state, car, side);
+                car->change = true;
+                car->yielding = true;
+                car->heir = true;
+                state->vnew[i] = limited_velocity(params, car->v, g < g_side ? g : g_side, u);
+                return;
+            }
+        }
+    }
+
     if (!wants_outer(state, car)) {
         return;
     }
-    int side = state->graph.cells[car->x].right;
-    if (state->occ[side] != CELL_FREE || (state->gate[side] & GATE_TOKEN)) {
+    int side = gir_side_cell(state, car->x);
+    if (side < 0 || state->occ[side] != CELL_FREE || (state->gate[side] & GATE_TOKEN)) {
         return;
     }
     /* R53, R62 : v' = min(v + 1, v_max, g, g') ; g = 0 : décalage sur place. */
@@ -183,7 +268,7 @@ static int path_cells(const State *state, int i, int *cells) {
     int n = 0;
     int c = car->x;
     if (car->change) {
-        c = state->graph.cells[c].right;
+        c = gir_side_cell(state, c);
         cells[n++] = c;
     }
     for (int step = 0; step < state->vnew[i]; step++) {
@@ -220,6 +305,7 @@ static void slow_down(State *state, int i) {
     Vehicle *car = &state->vehicles[i];
     if (car->change) {
         car->change = false;
+        car->yielding = false;
         state->vnew[i] = car->v_stay;
     } else {
         assert(state->vnew[i] > 0);
@@ -292,7 +378,7 @@ void gir_arbitrate(State *state) {
             for (int k = 0; k < count; k++) {
                 owner[n] = i;
                 claims[n] = (ConflitDemande){car->id, path[k], rank * MAX_CELLS + car->x % GIR_RING,
-                                             VEH_CLASS_NORMAL, false};
+                                             car->cls, car->heir};
                 n++;
             }
         }
@@ -320,7 +406,7 @@ int gir_move(State *state, int i) {
     Vehicle *car = &state->vehicles[i];
     int c = car->x;
     if (car->change) {
-        c = state->graph.cells[c].right;
+        c = gir_side_cell(state, c);
         car->change = false;
     }
     car->v = state->vnew[i];
@@ -363,6 +449,9 @@ static void arrival(State *state, int branch) {
     queue->count++;
 }
 
+/* Bit 7 de GirQueue.dest : véhicule déjà classé ambulance (injection ou entrée annulée). */
+#define GIR_QUEUE_AMB 0x80
+
 static void entry(State *state, int file) {
     const Params *params = state->params;
     GirQueue *queue = &state->gq[file];
@@ -370,19 +459,57 @@ static void entry(State *state, int file) {
     if (queue->count == 0 || state->occ[x] != CELL_FREE) {
         return;
     }
-    Vehicle probe = {.dest = queue->dest[queue->head]};
+    uint8_t packed = queue->dest[queue->head];
+    int dest = packed & (GIR_QUEUE_AMB - 1);
+    Vehicle probe = {.dest = dest};
     int g = route_gap(state, &probe, x);
     int i = state_activate(state, x, params->v_inj < g ? params->v_inj : g);
-    state->vehicles[i].dest = probe.dest;
+    Vehicle *car = &state->vehicles[i];
+    car->dest = dest;
+    if (packed & GIR_QUEUE_AMB) {
+        car->cls = VEH_CLASS_AMBULANCE;
+    } else if (tirage(params->seed, CLASS_DRAW_ID, (uint64_t)car->id) < params->gamma) {
+        car->cls = VEH_CLASS_AMBULANCE;
+    }
+    if (car->cls == VEH_CLASS_AMBULANCE) {
+        state->amb_arrivals++;
+    }
     queue->head = (queue->head + 1) % GIR_QUEUE_MAX;
     queue->count--;
     state->entries++;
     state->entered[state->entered_count++] = i;
 }
 
+/* CMD_INJECT_AMB : ambulance à la prochaine cellule d'entrée libre du giratoire. */
+static void inject_entry(State *state, int file) {
+    Params *params = state->params;
+    int x = gir_entry_cell(file, 0);
+    if (params->pending_amb <= 0 || state->occ[x] != CELL_FREE) {
+        return;
+    }
+    int branch = file / 2;
+    int lane = file % 2;
+    int dest = (branch + (lane ? 2 : 1)) % GIR_BRANCHES;
+    Vehicle probe = {.dest = dest};
+    int g = route_gap(state, &probe, x);
+    int i = state_activate(state, x, params->v_inj < g ? params->v_inj : g);
+    Vehicle *car = &state->vehicles[i];
+    car->dest = dest;
+    car->cls = VEH_CLASS_AMBULANCE;
+    car->injected = true;
+    params->pending_amb--;
+    state->arrivals++;
+    state->entries++;
+    state->amb_arrivals++;
+    state->entered[state->entered_count++] = i;
+}
+
 void gir_step_end(State *state) {
     for (int branch = 0; branch < GIR_BRANCHES; branch++) {
         arrival(state, branch);
+    }
+    for (int file = 0; file < GIR_FILES; file++) {
+        inject_entry(state, file);
     }
     for (int file = 0; file < GIR_FILES; file++) {
         entry(state, file);
@@ -397,8 +524,12 @@ void gir_entry_cancel(State *state, int slot) {
 
     GirQueue *queue = &state->gq[file];
     queue->head = (queue->head + GIR_QUEUE_MAX - 1) % GIR_QUEUE_MAX;
-    queue->dest[queue->head] = (uint8_t)car->dest;
+    queue->dest[queue->head] = (uint8_t)(car->dest |
+                                         (car->cls == VEH_CLASS_AMBULANCE ? GIR_QUEUE_AMB : 0));
     queue->count++;
+    if (car->cls == VEH_CLASS_AMBULANCE) {
+        state->amb_arrivals--;
+    }
     car->active = false;
     state->occ[car->x] = CELL_FREE;
     state->next_id--;

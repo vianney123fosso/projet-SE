@@ -1,4 +1,4 @@
-/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 5).
+/* Rôle : sérialisation / désérialisation des observations binaires (OBS_VERSION = 6).
  * Décisions : D35, D40.
  * Invariants : structures mises à zéro avant remplissage, aucun padding caché.
  * Fonctions clés : topology_build, obs_build, obs_writer_*, obs_reader_*.
@@ -57,6 +57,15 @@ static VehState dynamic_state(const Vehicle *car) {
     return car->v == 0 && car->wait_steps >= FAMINE_WAIT_STEPS ? VEH_ST_FAMINE : VEH_ST_SLOW;
 }
 
+/* [CODE CRITIQUE SE : Métriques ambulance dans le tampon partagé — R64, R73]
+ * Problème : exposer au consommateur l'activité des ambulances sans accès concurrent à l'état
+ *   des véhicules.
+ * Mécanisme : le parent seul construit une Observation cohérente (compteurs cumulés, temps
+ *   moyen, ambulances actives ou bloquées, drapeau de cession par véhicule) avant publication.
+ * Invariant garanti : une observation est un instantané complet ; aucune métrique n'est lue
+ *   directement dans l'état partagé par l'affichage.
+ * Paramètre clé : OBS_VERSION (voir include/obs/observ.h)
+ */
 void obs_build(Observation *obs, const State *state, int processes) {
     assert(obs != NULL && state != NULL);
 
@@ -89,8 +98,14 @@ void obs_build(Observation *obs, const State *state, int processes) {
     }
     obs->ped_crossed = state->ped_crossed;
     obs->ped_lost = state->ped_lost;
+    obs->amb_arrivals = state->amb_arrivals;
+    obs->amb_exits = state->amb_exits;
+    obs->amb_avg_time = state->amb_exits > 0
+                            ? (double)state->amb_time_sum / (double)state->amb_exits
+                            : 0.0;
 
     int count = 0, on_lane[2] = {0, 0}, moving[2] = {0, 0};
+    int amb_active = 0, amb_blocked = 0;
     for (int i = 0; i < params_cells(state->params); i++) {
         const Vehicle *car = &state->vehicles[i];
         if (car->active) {
@@ -102,9 +117,18 @@ void obs_build(Observation *obs, const State *state, int processes) {
             obs->vehicles[count].wait_steps = car->wait_steps;
             obs->vehicles[count].flags =
                 (car->cls == VEH_CLASS_AMBULANCE ? OBS_VEH_AMBULANCE : 0) |
-                (car->displaced ? OBS_VEH_YIELDING : 0) |
+                (car->displaced || car->yielding ? OBS_VEH_YIELDING : 0) |
                 ((int)dynamic_state(car) << OBS_VEH_STATE_SHIFT);
             const Cell *cell = &state->graph.cells[car->x];
+            if (car->cls == VEH_CLASS_AMBULANCE) {
+                amb_active++;
+                int ahead = cell->next >= 0 ? state->occ[cell->next] : CELL_FREE;
+                if (!params->priority && car->v <= 1 && ahead != CELL_FREE &&
+                    state->vehicles[ahead].active &&
+                    state->vehicles[ahead].cls == VEH_CLASS_NORMAL) {
+                    amb_blocked++;
+                }
+            }
             if (params->giratoire && cell->type == CELL_RING) {
                 on_lane[cell->lane]++;
                 moving[cell->lane] += car->v > 0;
@@ -112,6 +136,8 @@ void obs_build(Observation *obs, const State *state, int processes) {
             count++;
         }
     }
+    obs->amb_active = amb_active;
+    obs->amb_blocked = amb_blocked;
     obs->ring_ext = on_lane[0];
     obs->ring_int = on_lane[1];
     obs->inner_cycle = params->giratoire && on_lane[1] == GIR_RING && moving[1] == 0;
@@ -245,7 +271,8 @@ int obs_reader_next(ObsReader *reader, Observation *obs) {
         return invalid(reader, "drapeaux inconnus");
     }
 
-    if (reader->started && obs->t != reader->last_t + 1) {
+    /* t = 0 après un autre pas : réinitialisation (tâche 12). */
+    if (reader->started && obs->t != reader->last_t + 1 && obs->t != 0) {
         return invalid(reader, "t ne croît pas de 1");
     }
     size_t count = (size_t)obs->count;

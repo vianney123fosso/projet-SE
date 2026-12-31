@@ -17,6 +17,8 @@ typedef struct {
 
 int output_open(Output *out, const char *dir, const Params *params);
 void output_write(Output *out, const State *state);
+/* Réinitialisation (tâche 12) : marque la coupure dans les deux fichiers ; t repart de 0. */
+void output_reset(Output *out, const State *state);
 /* En mode résumé, écrit la ligne finale ; sinon sans effet. */
 void output_finish(Output *out, const State *state);
 int output_close(Output *out);

@@ -13,7 +13,7 @@
 enum {
     CMD_SET_ALPHA = 1,      /* [0, 1] */
     CMD_SET_P,              /* [0, 1] */
-    CMD_SET_GAMMA,          /* [0, 1], route à 2 voies */
+    CMD_SET_GAMMA,          /* [0, 0.25], route à 2 voies ou giratoire */
     CMD_SET_QMAX,           /* [0, borne selon la topologie] */
     CMD_SET_RING_PRIORITY,  /* 0 ou 1, giratoire (R24) */
     CMD_SET_EXIT_LAP,       /* 0 attente, 1 tour (R25) */
@@ -24,6 +24,9 @@ enum {
     CMD_SET_ANTIFAMINE,     /* 0 ou 1 (R72) */
     CMD_SET_REGLE_C3,       /* 0 ou 1 (R46) */
     CMD_STOP,
+    CMD_RESET,              /* tâche 12 : repartir de t = 0 avec les réglages en vigueur */
+    CMD_SET_PRIO_AMB,       /* 0 ou 1 : priorité ambulance (route 2 voies ou giratoire) */
+    CMD_INJECT_AMB,         /* injecter 1 ambulance à la prochaine entrée libre */
     CMD_COUNT
 };
 

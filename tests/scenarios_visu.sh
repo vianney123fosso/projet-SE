@@ -56,8 +56,8 @@ scenario() {
 choix=("$@")
 scenario 1 0 60 "Laisser la simulation finir (12 s). Vérifier « fin de la simulation », puis fermer la fenêtre."
 scenario 2 0 300 "Fermer la fenêtre en cours de route : la simulation finit seule."
-scenario 3 0 1000000 "Cliquer sur « Arrêter la simulation ». Voir « interrompue », puis fermer la fenêtre."
-scenario 4 0 1000000 "Espace (pause), attendre « 64 / 64 », puis deux Ctrl-C dans ce terminal."
+scenario 3 0 1000000 "Cliquer sur « Arrêter » : la simulation est interrompue et la fenêtre se ferme."
+scenario 4 0 1000000 "Espace (pause), attendre quelques secondes, puis deux Ctrl-C dans ce terminal."
 scenario 5 137 1000000 "Attendre 5 s : le parent est tué. Vérifier « parent disparu », puis fermer la fenêtre."
 
 echo

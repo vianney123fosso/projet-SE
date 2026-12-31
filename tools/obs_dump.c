@@ -26,6 +26,7 @@ typedef struct {
     long pause_after;    /* --pause-apres N : cesse de consommer, surveille le parent */
     long quit_after;     /* --quitter-apres N : se termine, code 0 */
     long stop_after;     /* --arret-apres N : envoie CMD_STOP sur --cmd-fd */
+    long reset_after;    /* --reinit-apres N : envoie CMD_RESET sur --cmd-fd */
     long cmd_fd;
 } TestOptions;
 
@@ -165,6 +166,10 @@ static int follow(int fd, const char *dir, const TestOptions *options) {
             if (tap.read == options->stop_after && !cmd_send((int)options->cmd_fd, CMD_STOP, 0)) {
                 fprintf(stderr, "commande d'arrêt non envoyée\n");
             }
+            if (tap.read == options->reset_after &&
+                !cmd_send((int)options->cmd_fd, CMD_RESET, 0)) {
+                fprintf(stderr, "commande de réinitialisation non envoyée\n");
+            }
             if (options->slow) {
                 sleep_ms(50);
             }
@@ -192,7 +197,7 @@ static int usage(const char *program) {
     fprintf(stderr,
             "usage : %s [--modele] [--reglages] [--etats] fichier.obs\n"
             "        %s --fd N --dossier D   (lancé par sim ou sim_proc, option -g)\n"
-            "        options de test : --lent, --pause-apres N, --quitter-apres N, --arret-apres N\n",
+            "        options de test : --lent, --pause-apres N, --quitter-apres N, --arret-apres N,\n                          --reinit-apres N\n",
             program, program);
     return 1;
 }
@@ -211,7 +216,7 @@ int main(int argc, char **argv) {
     const char *dir = NULL;
     long fd = -1;
     TestOptions options = {.slow = false, .pause_after = -1, .quit_after = -1,
-                           .stop_after = -1, .cmd_fd = -1};
+                           .stop_after = -1, .reset_after = -1, .cmd_fd = -1};
 
     for (int i = 1; i < argc; i++) {
         long *count = NULL;
@@ -231,6 +236,8 @@ int main(int argc, char **argv) {
             count = &options.cmd_fd;
         } else if (strcmp(argv[i], "--arret-apres") == 0) {
             count = &options.stop_after;
+        } else if (strcmp(argv[i], "--reinit-apres") == 0) {
+            count = &options.reset_after;
         } else if (strcmp(argv[i], "--quitter-apres") == 0) {
             count = &options.quit_after;
         } else if (strcmp(argv[i], "--dossier") == 0 && i + 1 < argc) {

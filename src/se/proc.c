@@ -426,6 +426,11 @@ int proc_step(Shared *shared) {
             }
             state->exits++;
             state->passages++;
+            const Vehicle *car = &state->vehicles[s];
+            if (car->cls == VEH_CLASS_AMBULANCE) {
+                state->amb_exits++;
+                state->amb_time_sum += state->t + 1 - car->enter_t;
+            }
         } else if (shared->params.ring && state->vehicles[s].x % shared->params.road_length <
                                               x_before[s] % shared->params.road_length) {
             /* Position, et non cellule : un changement de voie n'est pas un passage. */
@@ -504,6 +509,28 @@ int proc_stop_vehicles(Shared *shared) {
         }
     }
     return status;
+}
+
+/* [CODE CRITIQUE SE : Réinitialisation sans zombie ni sémaphore résiduel — tâche 12]
+ * Problème : repartir de t = 0 en cours d'exécution alors qu'un processus par véhicule et par
+ *   flux piéton attend son sémaphore ; en oublier un laisserait un zombie ou un jeton en trop.
+ * Mécanisme : le parent seul, entre deux pas : finish = 1, un sem_post par fils, waitpid de
+ *   chacun ; puis état réinitialisé dans le même segment, finish = 0 et nouveaux fork. Le
+ *   consommateur et les tubes restent ouverts.
+ * Invariant garanti : alive == 0 avant la réinitialisation ; tous les sémaphores valent 0 (chaque
+ *   jeton posté a été pris par un fils terminé) ; la suite est celle d'un lancement neuf (D28).
+ * Paramètre clé : MAX_VEHICLES, PED_FLOWS (voir include/config.h)
+ */
+int proc_reset(Shared *shared) {
+    assert(shared != NULL);
+    if (proc_stop_vehicles(shared) != 0) {
+        return -1;
+    }
+    assert(shared->alive == 0);
+    shared->finish = 0;
+    state_attach(&shared->state, &shared->params, shared->vehicles, shared->occ, shared->vnew,
+                 shared->order_before, shared->order_after);
+    return proc_start(shared);
 }
 
 int proc_check_no_child(void) {

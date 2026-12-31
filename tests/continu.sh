@@ -39,5 +39,21 @@ for exe in sim sim_proc; do
     pgrep -g "$pid" > /dev/null && fail "$exe : processus restants"
     [ "$(grep -vc '^#' "$tmp/$exe-int/trace.csv")" -gt 1 ] || fail "$exe : --trace sans effet"
 done
+# Réinitialisation (tâche 12) : t repart de 0 et refait la même suite ; aucun processus restant.
+consumer reset '--reinit-apres 40 --arret-apres 90'
+for exe in sim sim_proc; do
+    mkdir -p "$tmp/$exe-reset"
+    setsid -w timeout 60 "$BIN/$exe" --giratoire -a 0.5 -b 0.15 -T 0 -o "$tmp/$exe-reset" \
+        -g "$tmp/reset" > /dev/null 2> "$tmp/err" || fail "$exe reset : code $?"
+    grep -q "réinitialisation" "$tmp/err" || fail "$exe : commande de réinitialisation absente"
+    grep -q "^# reinitialisation" "$tmp/$exe-reset/compteurs.csv" || fail "$exe : coupure non marquée"
+    "$BIN/obs_dump" --modele "$tmp/$exe-reset/direct.obs" > "$tmp/$exe.txt" ||
+        fail "$exe : enregistrement illisible"
+    [ "$(grep -c '^t=0 ' "$tmp/$exe.txt")" = 2 ] || fail "$exe : t = 0 attendu deux fois"
+    [ "$(grep '^t=20 ' "$tmp/$exe.txt" | sort -u | wc -l)" = 1 ] ||
+        fail "$exe : suite différente après réinitialisation"
+    pgrep -f "$tmp/$exe-reset" > /dev/null && fail "$exe : processus restants"
+done
+
 [ "$status" = 0 ] && echo "continu (-T 0) : OK"
 exit $status

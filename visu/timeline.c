@@ -56,6 +56,15 @@ void timeline_extend(Timeline *timeline, long first, long count) {
     timeline->current = count - 1;
 }
 
+void timeline_restart(Timeline *timeline) {
+    assert(timeline != NULL && timeline->open);
+    timeline->first = 0;
+    timeline->count = 0;
+    timeline->current = 0;
+    timeline->wanted = 0;
+    timeline->pending = 0.0;
+}
+
 void timeline_close(Timeline *timeline) {
     assert(timeline != NULL);
     timeline->open = false;

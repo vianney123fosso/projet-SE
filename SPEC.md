@@ -97,6 +97,11 @@ Non traité : la forme de l'écart pour `l > 1` (`x_m − l_m − x` si `x` est 
 - Résultats mesurables (débit, vitesse moyenne) : à définir avec les critères de validation (D5).
 - Tâche 5 : `-r fichier` enregistre une observation par pas, terminée par un marqueur de fin (format : `docs/format_observation.md`) ; `-g programme` lance un consommateur de la ressource observable (D33 à D38). Sans ces options, la sortie est inchangée.
 - Ctrl-C : `sim` et `sim_proc` terminent le pas en cours, ferment les fichiers et rendent le code 0 (D37).
+- Canal de commande en direct (`--cmd-fd`, `include/obs/cmdbus.h`, R65) : tube non bloquant lu par le parent seul en début de pas (`CmdMsg` de 16 octets). Commandes ajoutées :
+  - `CMD_RESET` (tâche 12) : arrête et attend les processus véhicules et piétons, remet l'état à `t = 0` en conservant les réglages en vigueur, puis recrée les processus. Le tampon partagé, le tube et le fichier `.obs` restent ouverts ; `t = 0` est accepté après un autre pas lors de la relecture.
+  - Exclusion mutuelle `--garantie` / `--tolerante` (R70, R71) : en CLI comme via `CMD_SET_GARANTIE` et `CMD_SET_TOLERANTE`, activer l'une désactive l'autre.
+  - Commandes ambulance (tâche 13, route à 2 voies et `--giratoire`, R64) : `CMD_SET_GAMMA` (`γ ∈ [0.0, 0.25]`), `CMD_SET_PRIO_AMB` (`0` ou `1` : active ou coupe la cession devant une ambulance), `CMD_INJECT_AMB` (demande d'injection d'une ambulance à la prochaine entrée libre). En CLI, `--giratoire` conserve `γ = 0` par défaut.
+- Format d'observation (`OBS_VERSION = 6`, en-tête de 272 octets, `docs/format_observation.md`) : expose `amb_arrivals`, `amb_exits`, `amb_avg_time`, `amb_active`, `amb_blocked` (ambulances à `v <= 1` derrière un véhicule normal lorsque la priorité ambulance est coupée) et le drapeau `OBS_VEH_YIELDING` (`4`) sur un véhicule rangé ou cédant le passage.
 
 ## 10. Tâches
 | N° | Tâche | État |

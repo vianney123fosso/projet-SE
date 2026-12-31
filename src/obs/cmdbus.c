@@ -72,6 +72,14 @@ static double clamp(double value, double max) {
     return value < 0.0 ? 0.0 : value > max ? max : value;
 }
 
+/* [CODE CRITIQUE SE : Commandes d'ambulance en direct — R64, R65]
+ * Problème : modifier γ, la priorité ambulance ou injecter une ambulance sans course avec les
+ *   processus véhicules qui lisent les paramètres en mémoire partagée.
+ * Mécanisme : messages bornés appliqués par le parent seul en début de pas ; l'injection est
+ *   une demande comptée, consommée à la prochaine entrée libre par le parent seul.
+ * Invariant garanti : γ reste dans [0, 0.25] ; aucune écriture d'un véhicule dans les réglages.
+ * Paramètre clé : CMD_COUNT (voir include/obs/cmdbus.h)
+ */
 bool cmd_apply(Params *params, const CmdMsg *msg) {
     assert(params != NULL && msg != NULL);
     double v = msg->value;
@@ -89,10 +97,10 @@ bool cmd_apply(Params *params, const CmdMsg *msg) {
         params->p = clamp(v, 1.0);
         return true;
     case CMD_SET_GAMMA:
-        if (params->lanes != 2 || params->giratoire || params->ring) {
+        if (params->ring || (!params->giratoire && params->lanes != 2)) {
             return false;
         }
-        params->gamma = clamp(v, 1.0);
+        params->gamma = clamp(v, 0.25);
         return true;
     case CMD_SET_QMAX:
         if (params->ring) {
@@ -135,6 +143,18 @@ bool cmd_apply(Params *params, const CmdMsg *msg) {
             params->guarantee = false;
         }
         return true;
+    case CMD_SET_PRIO_AMB:
+        if (params->ring || (!params->giratoire && params->lanes != 2)) {
+            return false;
+        }
+        params->priority = v >= 0.5;
+        return true;
+    case CMD_INJECT_AMB:
+        if (params->ring || (!params->giratoire && params->lanes != 2)) {
+            return false;
+        }
+        params->pending_amb++;
+        return true;
     default:
         return false;
     }
@@ -145,6 +165,7 @@ const char *cmd_name(int type) {
                                                  "gamma", "q_max",             "priorite_anneau",
                                                  "sortie_tour", "rabattement", "beta",
                                                  "garantie", "tolerante", "antifamine",
-                                                 "regle_c3", "stop"};
+                                                 "regle_c3", "stop", "reset", "prio_amb",
+                                                 "inject_amb"};
     return type > 0 && type < CMD_COUNT ? names[type] : names[0];
 }

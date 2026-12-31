@@ -46,6 +46,7 @@ typedef struct {
     bool live;
     bool ended;              /* marqueur lu, ou parent disparu et tampon vide */
     bool stop_sent;
+    long restarts;           /* réinitialisations vues : l'historique repart de l'indice 0 */
     int cmd_fd;              /* écriture des commandes (--cmd-fd), -1 sinon */
     ObsTap tap;
     Observation *history;    /* SOURCE_HISTORY places ; indice i en i mod SOURCE_HISTORY */
@@ -71,6 +72,9 @@ void source_get(const Source *source, long index, Observation *obs);
 /* Même observation sans copie, pour les mesures : en-tête et vehicles[0..count) valides
    seulement, jusqu'au prochain source_pull. */
 const Observation *source_peek(const Source *source, long index);
+/* Plus ancien indice, au plus span avant index, de la même suite de t consécutifs : une
+   réinitialisation (tâche 12) coupe la suite. */
+long source_window_start(const Source *source, long index, long span);
 /* Direct : envoie une commande au parent. Faux sans canal, après la fin, ou tube plein. */
 bool source_send(Source *source, int type, double value);
 void source_free(Source *source);

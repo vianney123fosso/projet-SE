@@ -104,6 +104,19 @@ dans `docs/archives/CONSIGNES_TACHE5_2026-12-12.md` ; P1 et P2 : option (a)). Bi
 
 ## En cours
 
+Tâche 12, jalon 2 (branche `tache-12`, non commitée), à valider par Vianney dans la fenêtre :
+simulation branchée sur `visu` (interpolation, piétons, états, calque SE, courbes, commandes),
+`CMD_RESET`, préréglages 1 à 3. `make check` OK dans les trois modes, `check-tache11` OK en normal,
+`make visu` OK. Chemin en direct joué en fenêtre cachée avec des clics scénarisés ; clavier et
+souris réels non essayés.
+Écarts à la maquette : voitures réduites (26 à 32 unités au lieu de 46, pour tenir 40 par voie),
+route repliée en rangées de 30 cases, un seul compteur de famine par file, pas de bus.
+Recouvrements : aucun sur un pas ; un instant intermédiaire sur 1000 pas dans trois scénarios sur
+quatre (`tests/test_visu.c`).
+Reste : supprimer `visu/assets/Overpass-Regular/` (`rm -rf` interdit à Claude) ; ajouter
+`visu/assets/overpass/` au dépôt. À proposer : décision `CMD_RESET` au journal, `SPEC.md`.
+Le préréglage « Fluide » finit par montrer de la famine aux entrées (règles R24 et piétons, B23).
+
 Tâche 11 (branche `tache-11`, non commitée) : `--garantie` et `--tolerante` exclusifs ;
 `wait_steps` et états `FLUID`/`SLOW`/`FAMINE`/`DEADLOCK` (observations version 5,
 `obs_dump --etats`) ; `scripts/campagne_mesures.sh`, `tools/campagne.c`, `make campagne`.

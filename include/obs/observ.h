@@ -13,9 +13,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
-/* Format des observations, version 5 (D35, tâche 11) : docs/format_observation.md. */
+/* Format des observations, version 6 (D35, tâche 13) : docs/format_observation.md. */
 #define OBS_MAGIC   0x3153424Fu   /* "OBS1" en mémoire, petit-boutiste */
-#define OBS_VERSION 5
+#define OBS_VERSION 6
 
 enum { OBS_LAST = 1 };                          /* drapeau du marqueur de fin */
 enum { OBS_SW_RING_PRIORITY = 1, OBS_SW_EXIT_LAP = 2, OBS_SW_FOLD_LAP = 4,
@@ -72,6 +72,10 @@ typedef struct {
     int32_t ring_int, ring_ext;   /* giratoire : véhicules sur chaque voie d'anneau */
     int32_t inner_cycle;          /* 1 : voie intérieure pleine et à l'arrêt (R69) */
     int32_t pad3;
+    int64_t amb_arrivals, amb_exits;   /* ambulances entrées, sorties */
+    double amb_avg_time;               /* temps de parcours moyen des ambulances sorties */
+    int32_t amb_active;                /* ambulances actives */
+    int32_t amb_blocked;               /* ambulances ralenties derrière un véhicule normal sans priorité */
     int32_t ped_queue[PED_FLOWS], ped_wave[PED_FLOWS], ped_half[PED_FLOWS];
     int64_t ped_crossed, ped_lost;
     ObsVehicle vehicles[MAX_VEHICLES];   /* triés par id croissant */
@@ -87,8 +91,8 @@ static inline VehState obs_veh_state(const ObsVehicle *car) {
 static_assert(sizeof(ObsCell) == 32, "taille de ObsCell");
 static_assert(sizeof(ObsTopology) == 40 + 32 * MAX_CELLS, "taille de ObsTopology");
 static_assert(sizeof(ObsVehicle) == 32, "taille de ObsVehicle");
-static_assert(OBS_HEADER_SIZE == 240, "en-tête de Observation");
-static_assert(sizeof(Observation) == 240 + 32 * MAX_VEHICLES, "taille de Observation");
+static_assert(OBS_HEADER_SIZE == 272, "en-tête de Observation");
+static_assert(sizeof(Observation) == 272 + 32 * MAX_VEHICLES, "taille de Observation");
 
 /* Topologie de la route ou de l'anneau à partir de params (ou du graphe). */
 void topology_build(ObsTopology *topo, const Params *params);

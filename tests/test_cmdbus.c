@@ -49,7 +49,10 @@ static void test_bounds(void) {
     CHECK(apply(&params, CMD_SET_P, -1.0) && params.p == 0.0, "p borné à 0");
     CHECK(!apply(&params, CMD_SET_P, NAN), "NaN refusé");
     CHECK(apply(&params, CMD_SET_QMAX, 1e9) && params.queue_max == GIR_QUEUE_MAX, "q_max");
-    CHECK(!apply(&params, CMD_SET_GAMMA, 0.5), "pas d'ambulance au giratoire");
+    CHECK(apply(&params, CMD_SET_GAMMA, 0.5) && params.gamma == 0.25,
+          "gamma giratoire borné à 0.25");
+    CHECK(apply(&params, CMD_SET_PRIO_AMB, 0) && !params.priority, "priorité ambulance");
+    CHECK(apply(&params, CMD_INJECT_AMB, 0) && params.pending_amb == 1, "injection");
     CHECK(!apply(&params, 99, 0.0), "type inconnu");
     CHECK(apply(&params, CMD_SET_EXIT_LAP, 1) && params.exit_lap, "sortie");
     params_default(&params);
@@ -119,7 +122,37 @@ static void test_equivalence(void) {
     state_free(&s);
 }
 
+/* Réinitialisation (tâche 12) : fils arrêtés et attendus, puis même suite qu'un lancement neuf. */
+static void test_reset(void) {
+    Params params = gir();
+    params.beta = 0.15;
+    static Observation a, b;
+    Shared *shared = proc_create(&params);
+    CHECK(shared != NULL && proc_start(shared) == 0, "sim_proc");
+    if (shared == NULL) {
+        return;
+    }
+    for (int t = 0; t < 120; t++) {
+        CHECK(proc_step(shared) == 0, "proc_step");
+    }
+    CHECK(shared->alive > 0, "des véhicules avant la réinitialisation");
+    CHECK(proc_reset(shared) == 0, "proc_reset");
+    CHECK(shared->alive == 0 && shared->state.t == 0, "aucun véhicule, t = 0");
+    State s;
+    state_init(&s, &params);
+    for (int t = 0; t < 120 && check_failures == 0; t++) {
+        sim_step(&s);
+        CHECK(proc_step(shared) == 0, "proc_step après");
+        obs_build(&a, &s, 0);
+        obs_build(&b, &shared->state, 0);
+        CHECK(memcmp(&a, &b, sizeof a) == 0, "divergence à t = %d", t + 1);
+    }
+    CHECK(proc_destroy(shared) == 0, "fin sans zombie");
+    state_free(&s);
+}
+
 int main(void) {
+    test_reset();
     test_pipe();
     test_bounds();
     test_exclusion();

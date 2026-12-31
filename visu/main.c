@@ -60,15 +60,16 @@ static bool pressed(int key) {
     return IsKeyPressed(key) || IsKeyPressedRepeat(key);
 }
 
-static void handle_keys(Timeline *timeline) {
+static Action handle_keys(Timeline *timeline, bool *still) {
+    Action action = {ACTION_NONE, 0, 0};
     if (IsKeyPressed(KEY_SPACE)) {
-        timeline_toggle(timeline);
+        action.type = ACTION_PLAY;
     }
     if (pressed(KEY_RIGHT)) {
-        timeline_step(timeline, 1);
+        action.type = ACTION_NEXT;
     }
     if (pressed(KEY_LEFT)) {
-        timeline_step(timeline, -1);
+        action.type = ACTION_PREVIOUS;
     }
     if (IsKeyPressed(KEY_HOME)) {
         timeline_first(timeline);
@@ -76,14 +77,24 @@ static void handle_keys(Timeline *timeline) {
     if (IsKeyPressed(KEY_END)) {
         timeline_last(timeline);
     }
-    /* + et − par le caractère tapé : leur touche dépend du clavier (AZERTY, QWERTY). */
+    /* Lettres et + − par le caractère tapé : leur touche dépend du clavier (AZERTY, QWERTY). */
     for (int c = GetCharPressed(); c != 0; c = GetCharPressed()) {
-        if (c == '+' || c == '=') {
-            timeline_change_speed(timeline, 1);
-        } else if (c == '-') {
-            timeline_change_speed(timeline, -1);
+        switch (c) {
+        case '+':
+        case '=': action.type = ACTION_FASTER; break;
+        case '-': action.type = ACTION_SLOWER; break;
+        case 'd':
+        case 'D': action.type = ACTION_DASHBOARD; break;
+        case 'h':
+        case 'H': action.type = ACTION_GRAPHS; break;
+        case 'x':
+        case 'X': action.type = ACTION_SE; break;
+        case 'm':
+        case 'M': *still = !*still; break;   /* mouvement réduit */
+        default: break;
         }
     }
+    return action;
 }
 
 static const char *end_notice(const Source *source) {
@@ -97,26 +108,94 @@ static const char *end_notice(const Source *source) {
     }
 }
 
-static const char *state_name(SimState state) {
-    switch (state) {
-    case SIM_RUNNING: return "en cours";
-    case SIM_WAITING: return "en cours, attend une place";
-    case SIM_FINISHED: return "terminée";
-    case SIM_INTERRUPTED: return "interrompue";
-    case SIM_FAULT: return "panne d'un véhicule";
-    case SIM_ORPHAN: return "parent disparu";
+/* Ce qui reste d'une image à l'autre. */
+typedef struct {
+    Timeline timeline;
+    Controls controls;
+    bool dashboard, graphs, se_layer, still;   /* still : sans interpolation (touche M) */
+    bool resetting;      /* CMD_RESET envoyé : lire jusqu'à la nouvelle observation t = 0 */
+    bool closing;        /* « Arrêter » : fermer quand la simulation a fini */
+    const char *headline;
+    double headline_end;
+} Ui;
+
+/* Lit une observation et la donne à la chronologie. */
+static bool pull(Source *source, Ui *ui) {
+    long restarts = source->restarts;
+    if (!source_pull(source)) {
+        return false;
     }
-    return "";
+    if (source->restarts != restarts) {
+        timeline_restart(&ui->timeline);
+        ui->resetting = false;
+    }
+    timeline_extend(&ui->timeline, source->first, source->count);
+    return true;
 }
 
 /* Direct : lit dans le tampon ce que demande la chronologie, et rien de plus. En pause, rien
-   n'est lu : le tampon se remplit et la simulation attend (D37). */
-static void consume(Source *source, Timeline *timeline) {
-    for (long wanted = timeline_take_wanted(timeline); wanted > 0 && source_pull(source); wanted--) {
-        timeline_extend(timeline, source->first, source->count);
+   n'est lu : le tampon se remplit et la simulation attend (D37). Après « Réinitialiser » ou
+   « Arrêter », tout est lu, même en pause : le parent doit pouvoir avancer jusqu'à la commande. */
+static void consume(Source *source, Ui *ui) {
+    long wanted = timeline_take_wanted(&ui->timeline);
+    if (ui->resetting || ui->closing) {
+        while ((ui->resetting || ui->closing) && pull(source, ui)) {
+        }
+    } else {
+        for (; wanted > 0 && pull(source, ui); wanted--) {
+        }
     }
-    if (source->ended && timeline->open) {
-        timeline_close(timeline);
+    if (source->ended && ui->timeline.open) {
+        timeline_close(&ui->timeline);
+    }
+}
+
+static void say(Ui *ui, const char *text) {
+    ui->headline = text;
+    ui->headline_end = GetTime() + MESSAGE_SECONDS;
+}
+
+static void apply(Ui *ui, Source *source, const Observation *latest, Action action) {
+    bool live = source->live && !source->ended && source->cmd_fd >= 0;
+    switch (action.type) {
+    case ACTION_DASHBOARD: ui->dashboard = !ui->dashboard; break;
+    case ACTION_GRAPHS: ui->graphs = !ui->graphs; break;
+    case ACTION_SE: ui->se_layer = !ui->se_layer; break;
+    case ACTION_PLAY: timeline_toggle(&ui->timeline); break;
+    case ACTION_PREVIOUS: timeline_step(&ui->timeline, -1); break;
+    case ACTION_NEXT: timeline_step(&ui->timeline, 1); break;
+    case ACTION_SLOWER: timeline_change_speed(&ui->timeline, -1); break;
+    case ACTION_FASTER: timeline_change_speed(&ui->timeline, 1); break;
+    case ACTION_SCENARIO: {
+        /* La topologie ne change pas en cours d'exécution : l'autre scénario se relance. */
+        bool gir = source->topo.branches > 0;
+        if (action.arg == 3 && (gir || source->topo.ring || source->topo.lanes != 2)) {
+            say(ui, "Route 2 voies : lancer make demo-route2-amb");
+        } else if (action.arg < 3 && !gir) {
+            say(ui, "Giratoire : lancer make demo-soutenance");
+        } else if (action.arg < 3 && live && latest != NULL) {
+            preset_apply(&ui->controls, source, action.arg);
+            ui->resetting = true;
+        }
+        break;
+    }
+    case ACTION_SET:
+        if (live) {
+            controls_set(&ui->controls, source, action.arg, action.value);
+        }
+        break;
+    case ACTION_RESET:
+        if (live && source_send(source, CMD_RESET, 0)) {
+            ui->resetting = true;
+        }
+        break;
+    case ACTION_STOP:
+        if (source->live) {
+            source_stop(source);
+            ui->closing = true;
+        }
+        break;
+    default: break;
     }
 }
 
@@ -129,104 +208,97 @@ static int show(Source *source, const char *title, const char *capture_dir, cons
         fprintf(stderr, "erreur : impossible d'ouvrir une fenêtre\n");
         return 1;
     }
-    SetWindowMinSize(1100, 720);
+    SetWindowMinSize(683, 534);
     SetTargetFPS(60);
-    if (source->topo.branches > 0) {
-        /* Quatre branches et tableau de bord, sans dépasser l'écran : sinon le panneau de
-           droite sort de la zone visible. */
-        int screen = GetCurrentMonitor();
-        int width = GetMonitorWidth(screen) - 20, height = GetMonitorHeight(screen) - 80;
-        SetWindowSize(width < 1440 ? width : 1440, height < 900 ? height : 900);
-    }
+    /* Taille de la maquette, sans dépasser l'écran : le dessin se met à l'échelle. */
+    int screen = GetCurrentMonitor();
+    int width = GetMonitorWidth(screen) - 20, height = GetMonitorHeight(screen) - 80;
+    SetWindowSize(width < 1366 ? width : 1366, height < 1067 ? height : 1067);
     draw_open();
 
-    static Observation obs;
-    Timeline timeline;
+    static Observation obs, previous, latest;
+    static Ui ui;
+    ui = (Ui){.dashboard = true, .graphs = true};
     if (source->live) {
-        timeline_init_live(&timeline);
+        timeline_init_live(&ui.timeline);
     } else {
-        timeline_init(&timeline, source->count);
+        timeline_init(&ui.timeline, source->count);
     }
-    bool dashboard = true, graphs = false;
-    Controls controls = {0};
-    static Observation latest;
     char message[640] = "";
-    double message_end = 0.0, work = 0.0;
-    int64_t shown_t = -1;   /* t de l'image précédente */
+    double message_end = 0.0;
+    int64_t shown_t = -1;    /* t de l'image précédente */
+    double step_start = 0.0; /* instant où ce pas est apparu */
+    bool moving = false;     /* ce pas s'est substitué au précédent pendant la lecture */
 
     while (!WindowShouldClose()) {
-        double start = GetTime();
-        handle_keys(&timeline);
-        if (IsKeyPressed(KEY_D)) {
-            dashboard = !dashboard;
-        }
-        if (IsKeyPressed(KEY_H)) {
-            graphs = !graphs;
-        }
-        timeline_advance(&timeline, GetFrameTime());
-        Panel panel = {0};
-        if (source->live) {
-            if (dashboard && draw_stop_clicked()) {
-                source_stop(source);
-            }
-            consume(source, &timeline);
-            SimState state = source_state(source);
-            panel = (Panel){
-                .pid = source->tap.shared->parent_pid,
-                .state = state_name(state),
-                .alert = state == SIM_FAULT || state == SIM_ORPHAN,
-                .lead = source_lead(source),
-                .slots = OBS_SLOTS,
-                .can_stop = source_can_stop(source),
-                .stop_sent = source->stop_sent,
-            };
-        }
+        double now = GetTime();
+        Action key = handle_keys(&ui.timeline, &ui.still);
         if (source->count > 0) {
-            source_get(source, timeline.current, &obs);
+            source_get(source, source->count - 1, &latest);
+        }
+        apply(&ui, source, source->count > 0 ? &latest : NULL, key);
+        timeline_advance(&ui.timeline, GetFrameTime());
+        if (source->live) {
+            consume(source, &ui);
+            if (ui.closing && source->ended) {
+                break;
+            }
+        }
+        bool has = source->count > 0;
+        const Observation *before = NULL;
+        long index = ui.timeline.current;
+        if (has) {
+            source_get(source, index, &obs);
             if (obs.t != shown_t) {
+                moving = ui.timeline.playing && obs.t == shown_t + 1;
+                step_start = now;
                 shown_t = obs.t;
                 message_end = 0.0;   /* le message de capture concernait l'ancien t (B20) */
             }
+            if (source_window_start(source, index, 1) < index) {
+                source_get(source, index - 1, &previous);
+                before = &previous;
+            }
             /* Les réglages se lisent sur la plus récente, pas sur celle qu'on revoit. */
             source_get(source, source->count - 1, &latest);
+        }
+        /* En pause ou au pas à pas : exactement sur le pas t. */
+        double u = 1.0;
+        if (moving && ui.timeline.playing && !ui.still) {
+            u = (now - step_start) * timeline_speed(&ui.timeline);
         }
 
         bool capturing = IsKeyPressed(KEY_F12);
         /* Fichier coupé : signalé tout le temps. Sinon, la fin est annoncée à sa place. */
         bool truncated = !source->live && source->end_cause == OBS_END_NONE;
-        bool notice = truncated || timeline_at_end(&timeline);
+        bool notice = truncated || timeline_at_end(&ui.timeline) || (source->live && source->ended);
         View view = {
-            .topo = &source->topo,
-            .obs = source->count > 0 ? &obs : NULL,
-            .latest = source->count > 0 ? &latest : NULL,
             .source = source,
-            .controls = &controls,
-            .dashboard = dashboard,
-            .graphs = graphs,
-            .timeline = &timeline,
-            .panel = source->live ? &panel : NULL,
-            .title = title,
+            .obs = has ? &obs : NULL,
+            .prev = before,
+            .latest = has ? &latest : NULL,
+            .index = index,
+            .u = (float)(u > 1.0 ? 1.0 : u),
+            .time = now,
+            .controls = &ui.controls,
+            .timeline = &ui.timeline,
+            .live = source->live && !source->ended && source->cmd_fd >= 0,
+            .dashboard = ui.dashboard,
+            .graphs = ui.graphs,
+            .se_layer = ui.se_layer,
+            .headline = now < ui.headline_end ? ui.headline : NULL,
             .notice = notice ? end_notice(source) : NULL,
             .warning = source->end_cause == OBS_END_NONE || source->end_cause == OBS_END_FAULT,
             /* Le message de la capture précédente ne doit pas figurer sur une capture. */
-            .message = start < message_end && !capturing ? message : NULL,
-            .frame_ms = 1000.0 * GetFrameTime(),
-            .work_ms = 1000.0 * work,
+            .message = now < message_end && !capturing ? message : NULL,
         };
         BeginDrawing();
-        Action action = draw_view(&view);
-        if (action.type == ACTION_DASHBOARD) {
-            dashboard = !dashboard;
-        } else if (action.type == ACTION_GRAPHS) {
-            graphs = !graphs;
-        } else if (action.type != 0 && source->count > 0) {
-            controls_change(&controls, source, &latest, action.type, action.direction);
-        }
+        Action click = draw_view(&view);
+        apply(&ui, source, has ? &latest : NULL, click);
         if (capturing) {
-            capture(capture_dir, capture_name, source->count > 0 ? obs.t : 0, message, sizeof message);
-            message_end = start + MESSAGE_SECONDS;
+            capture(capture_dir, capture_name, has ? obs.t : 0, message, sizeof message);
+            message_end = now + MESSAGE_SECONDS;
         }
-        work = GetTime() - start;
         EndDrawing();
     }
     draw_close();

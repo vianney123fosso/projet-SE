@@ -56,7 +56,7 @@ LINKS := sim sim_proc obs_dump
 VISU        := visu
 VISU_HDRS   := $(wildcard $(VISU)/*.h $(VISU)/render/*.h)
 VISU_LOGIC  := $(addprefix $(BUILD)/visu/,source.o timeline.o layout.o dashboard.o)
-VISU_WINDOW := $(addprefix $(BUILD)/visu/,main.o render/draw.o)
+VISU_WINDOW := $(addprefix $(BUILD)/visu/,main.o render/draw.o render/scene.o render/prim.o)
 
 .PHONY: all progs k1 visu run clean debug verifs test check check-tache6 check-tache7 check-tache8 check-tache9 check-tache10 check-tache11 campagne demo-soutenance demo-tache6 demo-tache8 demo-live demo-route2-amb mesure-ambulance
 
@@ -227,7 +227,8 @@ check-tache10: $(PROGS) $(TACHE10_TESTS)
 
 demo-soutenance: all visu
 	mkdir -p build/demo-soutenance
-	./sim_proc --giratoire -T 0 --garantie 1 --priorite-anneau 1 --antifamine 1 -a 0.6 -b 0.15 \
+	./sim_proc --giratoire -T 0 --garantie 1 --priorite-anneau 1 --antifamine 1 --sortie tour \
+	    --rabattement 1 -a 0.7 -p 0 -b 0.15 \
 	    -o build/demo-soutenance -g visu/visu > /dev/null
 
 # Tâche 11 : verrou des politiques, états d'attente, équivalence, campagne rapide (hors donnees/,

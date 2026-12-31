@@ -31,6 +31,7 @@ void params_default(Params *params) {
     params->gamma = 0.0;
     params->inject_t = -1;
     params->inject_lane = 0;
+    params->pending_amb = 0;
     params->priority = true;
     params->giratoire = false;
     params->ring_priority = false;
@@ -54,6 +55,7 @@ void params_check(const Params *params) {
     assert(params->road_length >= 1 && params_cells(params) <= MAX_CELLS);
     assert(params->gamma >= 0.0 && params->gamma <= 1.0);
     assert(params->inject_lane >= 0 && params->inject_lane < params->lanes);
+    assert(params->pending_amb >= 0);
     /* Pas d'entrée en anneau, donc pas d'ambulance. */
     assert(!params->ring || (params->gamma == 0.0 && params->inject_t < 0));
     assert(params->v_max >= 1 && params->v_max <= V_MAX_LIMIT);
@@ -74,7 +76,7 @@ void params_check(const Params *params) {
     assert(params->tau_p >= 1 && params->q_p >= 0 && params->tol_horizon >= 1);
     assert(!params->giratoire ||
            (params->lanes == 2 && !params->ring && params->start == START_EMPTY &&
-            params->gamma == 0.0 && params->inject_t < 0 && params->queue_max <= GIR_QUEUE_MAX));
+            params->inject_t < 0 && params->queue_max <= GIR_QUEUE_MAX));
 }
 
 static void *alloc_or_die(size_t count, size_t size) {
@@ -86,7 +88,7 @@ static void *alloc_or_die(size_t count, size_t size) {
     return ptr;
 }
 
-void state_init(State *state, const Params *params) {
+void state_init(State *state, Params *params) {
     assert(state != NULL);
     params_check(params);
     size_t n = (size_t)params_cells(params);
@@ -98,7 +100,7 @@ void state_init(State *state, const Params *params) {
 }
 
 /* Initialise l'état sur des tableaux fournis, de taille >= voies * L (mémoire partagée, D24). */
-void state_attach(State *state, const Params *params, Vehicle *vehicles, int *occ, int *vnew,
+void state_attach(State *state, Params *params, Vehicle *vehicles, int *occ, int *vnew,
                   long *order_before, long *order_after) {
     assert(state != NULL);
     params_check(params);
@@ -143,6 +145,9 @@ void state_attach(State *state, const Params *params, Vehicle *vehicles, int *oc
     state->lost = 0;
     state->passages = 0;
     state->placed = 0;
+    state->amb_arrivals = 0;
+    state->amb_exits = 0;
+    state->amb_time_sum = 0;
 
     for (int i = 0; i < n; i++) {
         state->vehicles[i].active = false;
@@ -177,6 +182,8 @@ int state_activate(State *state, int x, int v) {
             state->vehicles[i].cls = VEH_CLASS_NORMAL;
             state->vehicles[i].injected = false;
             state->vehicles[i].displaced = false;
+            state->vehicles[i].yielding = false;
+            state->vehicles[i].enter_t = state->t + 1;
             state->vehicles[i].yield_to = 0;
             state->vehicles[i].change = false;
             state->vehicles[i].heir = false;
@@ -432,6 +439,7 @@ void vehicle_compute(State *state, int i) {
     car->change = false;
     car->heir = false;
     car->amb_seen = 0;
+    car->yielding = false;
     state->vnew[i] = v;
     if (!params->priority || car->cls == VEH_CLASS_AMBULANCE) {
         return;
@@ -579,11 +587,13 @@ static void lane_arrival(State *state, int lane) {
 }
 
 static void lane_entry(State *state, int lane) {
-    const Params *params = state->params;
+    Params *params = state->params;
     int *queue = lane == 0 ? &state->queue : &state->queue1;
     int x = lane * params->road_length;
 
-    bool injected = state->pending[lane] > 0;
+    bool timed = state->pending[lane] > 0;
+    bool command = !timed && params->pending_amb > 0;
+    bool injected = timed || command;
     if (state->occ[x] != CELL_FREE || (!injected && *queue == 0)) {
         return;
     }
@@ -591,7 +601,12 @@ static void lane_entry(State *state, int lane) {
     int i = state_activate(state, x, params->v_inj < g ? params->v_inj : g);
     Vehicle *car = &state->vehicles[i];
     if (injected) {
-        state->pending[lane]--;
+        if (timed) {
+            state->pending[lane]--;
+        } else {
+            params->pending_amb--;
+            state->arrivals++;
+        }
         car->cls = VEH_CLASS_AMBULANCE;
         car->injected = true;
     } else {
@@ -599,6 +614,9 @@ static void lane_entry(State *state, int lane) {
         if (tirage(params->seed, CLASS_DRAW_ID, (uint64_t)car->id) < params->gamma) {
             car->cls = VEH_CLASS_AMBULANCE;
         }
+    }
+    if (car->cls == VEH_CLASS_AMBULANCE) {
+        state->amb_arrivals++;
     }
     state->entries++;
     state->entered[state->entered_count++] = i;
@@ -671,6 +689,9 @@ void entry_cancel(State *state, int slot) {
     assert(car->active && car->x % state->params->road_length == 0 && state->occ[car->x] == slot);
     assert(car->id == state->next_id - 1);
 
+    if (car->cls == VEH_CLASS_AMBULANCE) {
+        state->amb_arrivals--;
+    }
     car->active = false;
     state->occ[car->x] = CELL_FREE;
     state->next_id--;
@@ -705,6 +726,11 @@ void sim_step(State *state) {
         int moved = vehicle_move(state, i);
         if (moved == MOVE_EXITED) {
             state->exits++;
+            const Vehicle *car = &state->vehicles[i];
+            if (car->cls == VEH_CLASS_AMBULANCE) {
+                state->amb_exits++;
+                state->amb_time_sum += state->t + 1 - car->enter_t;
+            }
         }
         if (moved != MOVE_ON_ROAD) {
             state->passages++;

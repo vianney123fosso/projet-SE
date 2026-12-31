@@ -30,6 +30,9 @@ void timeline_init_live(Timeline *timeline);
 long timeline_take_wanted(Timeline *timeline);
 /* Direct : une observation vient d'être lue ; elle devient l'observation affichée. */
 void timeline_extend(Timeline *timeline, long first, long count);
+/* Direct : la simulation est repartie de t = 0 ; la suite est vidée. Lecture, pause et vitesse
+   sont conservées. */
+void timeline_restart(Timeline *timeline);
 /* Direct : il n'y aura plus d'observation. */
 void timeline_close(Timeline *timeline);
 int timeline_speed(const Timeline *timeline);              /* pas par seconde */

@@ -1,34 +1,53 @@
-/* Rôle : interface de la géométrie d'affichage.
+/* Rôle : interface de la géométrie de la scène (tâche 12).
  * Décisions : D33, D35, D41.
- * Invariants : sans raylib.
- * Fonctions clés : layout_compute.
+ * Invariants : sans raylib ; ne lit que la topologie et les observations (D35).
+ * Fonctions clés : layout_vehicle, layout_cell.
  */
 #ifndef LAYOUT_H
 #define LAYOUT_H
 
 #include "obs/observ.h"
 
-/* Passage des coordonnées de la topologie (en cellules, y vers le haut) aux pixels (y vers le
-   bas), et couleurs. Aucune dépendance graphique. */
+/* Repère de la scène : 1500 x 1000, y vers le bas (celui du SVG de la maquette). */
+#define SCENE_CX 750.0f
+#define SCENE_CY 500.0f
+
+/* Gabarit de la berline de la maquette. */
+#define CAR_LENGTH 46.0f
+#define CAR_WIDTH 24.0f
+
+/* Anneau : rayons des voies (extérieure, intérieure), imposés par la maquette. */
+#define RING_R_OUTER 185.0f
+#define RING_R_INNER 135.0f
+
+/* Branches : distance au centre des passages piétons, et écart des files à l'axe. */
+#define CROSSWALK_D 250.0f
+#define FILE_NEAR 20.0f      /* file 1 (gauche du conducteur) */
+#define FILE_FAR 60.0f       /* file 0 */
 
 typedef struct {
-    float x, y, width, height;
-} LayoutArea;
+    float x, y;
+    float angle;             /* cap en degrés, 0 vers la droite, sens horaire à l'écran */
+    float length, width;     /* taille du véhicule à cet endroit */
+} Pose;
 
-typedef struct {
-    unsigned char r, g, b;
-} LayoutColor;
+/* Point à la distance d du centre sur la branche (0 est, 1 nord, 2 ouest, 3 sud), décalé de
+   offset vers le côté des files entrantes. */
+void layout_branch(int branch, float d, float offset, float *x, float *y);
 
-typedef struct {
-    float scale;                         /* pixels par cellule */
-    float x[ROAD_LENGTH_MAX];            /* centre de chaque cellule, en pixels */
-    float y[ROAD_LENGTH_MAX];
-    float angle[ROAD_LENGTH_MAX];        /* direction de circulation, en degrés, sens horaire */
-} Layout;
+/* Véhicule arrêté sur la cellule. */
+void layout_cell(const ObsTopology *topo, int cell, Pose *out);
 
-/* Place la topologie au centre de area, à la plus grande échelle qui tient (bornée). */
-void layout_init(Layout *layout, const ObsTopology *topo, LayoutArea area);
-/* Une couleur par vitesse, de 0 (foncé) à v_max (clair). */
-LayoutColor layout_speed_color(int v, int v_max);
+/* Véhicule entre deux observations consécutives, u dans [0, 1]. prev NULL : il apparaît (entrée) ;
+   cur NULL : il disparaît (sortie). Les deux ne sont pas NULL à la fois. */
+void layout_vehicle(const ObsTopology *topo, const ObsVehicle *prev, const ObsVehicle *cur,
+                    float u, Pose *out);
+
+/* Route droite repliée en rangées : nombre de rangées, cases par rangée, ordonnée d'une rangée. */
+void layout_road(const ObsTopology *topo, int *rows, int *per_row);
+float layout_row_y(int row, int rows);
+
+/* Anneau seul (-A) : rayon de la voie 0. */
+#define LOOP_RADIUS 330.0f
 
 #endif /* LAYOUT_H */

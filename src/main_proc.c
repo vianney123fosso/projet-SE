@@ -54,10 +54,14 @@ int main(int argc, char **argv) {
     while (status == 0 && (params.steps == 0 || shared->state.t < params.steps) &&
            interrupt_count == 0) {
         /* Entre deux pas, les véhicules attendent : le parent peut changer les réglages. */
-        if (!feed_step_begin(&feed, &shared->params, shared->state.t, out.counters)) {
+        int action = feed_step_begin(&feed, &shared->params, shared->state.t, out.counters);
+        if (action == FEED_STOP) {
             break;
         }
-        if (proc_step(shared) != 0) {
+        if (action == FEED_RESET) {
+            output_reset(&out, &shared->state);
+        }
+        if ((action == FEED_RESET ? proc_reset(shared) : proc_step(shared)) != 0) {
             status = 1;
             break;
         }

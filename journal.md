@@ -554,6 +554,16 @@ rédactions de Claude y sont marquées « À valider ». Mesures refaites par Cl
 
 ## R79 — Scénarios S1 à S6, interrupteurs coupés puis enclenchés. Statut : en vigueur.
 
+## R80 — Commandes en direct, réinitialisation, exclusion mutuelle et ambulances au giratoire (tâches 11–13)
+- Date : 2026-12-31
+- Énoncé :
+  - `CMD_RESET` (tâche 12) : sur demande du consommateur, le parent arrête et attend tous les processus véhicules et piétons, remet l'état à `t = 0` en conservant les réglages en vigueur, puis recrée les processus sans fermer le bus d'observation, le tube de commande ni le fichier `.obs`.
+  - Exclusion mutuelle `--garantie` / `--tolerante` (R70, R71) : en ligne de commande comme dans `cmd_apply`, `garantie` (G1 strict) et `tolerante` ne peuvent pas être actives simultanément ; activer l'une coupe l'autre.
+  - Ambulances au giratoire (tâche 13, R50, R64) : en CLI, `γ = 0` reste la valeur par défaut sur `--giratoire` (non-régression S1–S6). Si `γ > 0` ou sur injection, `VEH_CLASS_AMBULANCE` circule sur les branches et l'anneau ; si `priorite_ambulance == 1`, les véhicules devant elle tentent de céder vers la cellule adjacente libre.
+  - Nouvelles commandes `cmdbus` (tâche 13) : `CMD_SET_GAMMA` (borné à `[0.0, 0.25]`), `CMD_SET_PRIO_AMB` (`0`/`1`), `CMD_INJECT_AMB` (injection d'une ambulance à la prochaine entrée libre, sur giratoire et route à 2 voies).
+  - Observations (`OBS_VERSION = 6`, en-tête de 272 octets) : ajout de `amb_arrivals`, `amb_exits`, `amb_avg_time`, `amb_active`, `amb_blocked` et utilisation du drapeau `OBS_VEH_YIELDING` (`yielding`) pour les véhicules qui cèdent le passage.
+- Statut : en vigueur (Vianney, tâche 13 étape 1).
+
 ## Écarts entre le brief n° 3 et ce que le rapport démontre
 - Siphon de l'anneau : vrai seulement sans les transitions de sortie.
 - Siphon de la branche : les cinq places libres ne suffisent pas, il faut ajouter les

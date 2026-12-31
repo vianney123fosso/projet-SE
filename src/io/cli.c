@@ -31,7 +31,8 @@ static void usage(const char *prog) {
             "  à 2 voies : -G gamma : probabilité d'ambulance par entrant ; -I t:voie : injecter\n"
             "     une ambulance à l'instant t ; -P 0 : sans priorité (défaut 1)\n"
             "  --giratoire : anneau à 2 voies, 4 branches ; -a et -q par branche et par file,\n"
-            "     -q <= 64 ; sans -L, -k, -c, -N, -A, -G, -I, -P. Défaut p = 0.2.\n"
+            "     -q <= 64 ; sans -L, -k, -c, -N, -A, -I ; -G et -P admis (gamma = 0 par défaut).\n"
+            "     Défaut p = 0.2.\n"
             "     --priorite-anneau 0|1 ; --sortie attente|tour ; --rabattement 0|1\n"
             "     --temoin : protections coupées (défaut : 0, attente, 0)\n"
             "     (--sortie tour_de_plus : alias de tour)\n"
@@ -147,7 +148,7 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     bool seen_flow = false;      /* -a, -i ou -q donnés : refusés en anneau */
     bool seen_start = false;
     bool seen_count = false;
-    bool seen_p = false, seen_gamma = false, seen_two = false;
+    bool seen_p = false, seen_gamma = false, seen_two = false, seen_inject = false;
     bool seen_size = false, seen_switch = false, seen_witness = false;
     enum { OPT_GIR = 256, OPT_PRIORITY, OPT_EXIT, OPT_FOLD, OPT_WITNESS, OPT_TRACE, OPT_GUARANTEE, OPT_TOLERANT,
            OPT_AF, OPT_C3, OPT_TAU, OPT_QP, OPT_EPS, OPT_H };
@@ -176,6 +177,9 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
                               NULL)) != -1) {
         if (opt == 'G' || opt == 'I' || opt == 'P') {
             seen_two = true;
+        }
+        if (opt == 'I') {
+            seen_inject = true;
         }
         if (opt == 'a' || opt == 'i' || opt == 'q') {
             seen_flow = true;
@@ -264,7 +268,8 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     bool needs_count = params->start == START_RANDOM || params->start == START_JAM;
     require(!needs_count || seen_count, "-N est obligatoire avec -c aleatoire ou -c bouchon");
     require(needs_count || !seen_count, "-N ne s'emploie qu'avec -c aleatoire ou -c bouchon");
-    require(!seen_two || params->lanes == 2, "-G, -I et -P demandent -k 2");
+    require(params->giratoire || !seen_two || params->lanes == 2,
+            "-G, -I et -P demandent -k 2");
     require(!params->ring || (!seen_gamma && params->inject_t < 0),
             "-G et -I sont sans objet en anneau (pas d'entrée)");
     require(params->giratoire || (!seen_switch && !seen_witness),
@@ -282,8 +287,8 @@ void cli_parse(int argc, char **argv, Params *params, Options *options) {
     require(params->q_p >= 0 && params->q_p <= PED_QUEUE_LIMIT, "--q-p hors limites");
     require(params->tol_eps >= 0.0 && params->tol_eps <= 1.0, "--epsilon doit être entre 0 et 1");
     if (params->giratoire) {
-        require(!seen_size && !seen_start && !seen_count && !params->ring && !seen_two,
-                "--giratoire exclut -L, -k, -c, -N, -A, -G, -I et -P");
+        require(!seen_size && !seen_start && !seen_count && !params->ring && !seen_inject,
+                "--giratoire exclut -L, -k, -c, -N, -A et -I");
         require(params->queue_max <= GIR_QUEUE_MAX, "-q au giratoire : au plus 64");
         params->lanes = 2;
         if (!seen_p) {

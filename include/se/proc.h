@@ -39,6 +39,10 @@ int proc_place(Shared *shared, int x, int v);
 /* Un pas complet (protocole à deux phases). Renvoie 0, ou -1 (erreur système). */
 int proc_step(Shared *shared);
 
+/* Réinitialisation (tâche 12), entre deux pas : tous les fils véhicules et piétons sont arrêtés
+   et attendus, puis l'état repart à t = 0 avec shared->params. 0, ou -1. */
+int proc_reset(Shared *shared);
+
 /* Fin, en étapes : le consommateur des observations est récupéré entre la fin des véhicules et
    le contrôle V12. */
 int proc_stop_vehicles(Shared *shared);
