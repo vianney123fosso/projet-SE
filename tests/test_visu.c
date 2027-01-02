@@ -226,16 +226,16 @@ static void test_layout(void) {
     static ObsTopology topo;
     topology_build(&topo, &params);
     Pose pose;
-    /* Voie extérieure à r = 185, intérieure à r = 135 ; sens trigonométrique. */
+    /* Voie extérieure à r = 250, intérieure à r = 182 ; sens trigonométrique. */
     layout_cell(&topo, gir_ring_cell(0, 0), &pose);
-    CHECK(near(hypotf(pose.x - 750, pose.y - 500), 185), "rayon extérieur");
+    CHECK(near(hypotf(pose.x - 750, pose.y - 500), 250), "rayon extérieur");
     layout_cell(&topo, gir_ring_cell(1, 10), &pose);
-    CHECK(near(hypotf(pose.x - 750, pose.y - 500), 135) && pose.y < 500, "intérieure, au nord");
-    /* Passages piétons à 250 du centre ; on roule à droite. */
+    CHECK(near(hypotf(pose.x - 750, pose.y - 500), 182) && pose.y < 500, "intérieure, au nord");
+    /* Passages piétons à 338 du centre ; on roule à droite. */
     layout_cell(&topo, ped_cell(0, PED_SIDE_E, 0), &pose);
-    CHECK(near(pose.x, 1000) && near(pose.y, 440), "entrée Est : %g %g", pose.x, pose.y);
+    CHECK(near(pose.x, 1088) && near(pose.y, 419), "entrée Est : %g %g", pose.x, pose.y);
     layout_cell(&topo, ped_cell(0, PED_SIDE_S, 0), &pose);
-    CHECK(near(pose.x, 1000) && near(pose.y, 560), "sortie Est : %g %g", pose.x, pose.y);
+    CHECK(near(pose.x, 1088) && near(pose.y, 581), "sortie Est : %g %g", pose.x, pose.y);
 
     /* Route : la voie 0 (droite du conducteur) est en bas, les rangées sont de 30 cases. */
     params_default(&params);

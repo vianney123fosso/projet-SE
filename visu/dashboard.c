@@ -76,7 +76,9 @@ bool controls_available(const ObsTopology *topo, int type) {
     case CMD_SET_P: return true;
     case CMD_SET_ALPHA:
     case CMD_SET_QMAX: return !topo->ring;
-    case CMD_SET_GAMMA: return !topo->ring && !gir && topo->lanes == 2;
+    case CMD_SET_GAMMA:
+    case CMD_SET_PRIO_AMB:
+    case CMD_INJECT_AMB: return !topo->ring && (gir || topo->lanes == 2);
     case CMD_SET_RING_PRIORITY:
     case CMD_SET_EXIT_LAP:
     case CMD_SET_FOLD_LAP:

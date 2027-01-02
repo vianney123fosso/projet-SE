@@ -14,8 +14,8 @@ static const float PI_F = 3.14159265358979f;
 #define ROWS_MAX 4
 #define ROW_GAP 260.0f
 #define LANE_HALF 40.0f    /* route à deux voies : axes des voies de part et d'autre */
-#define D_NEAR 222.0f      /* dernière case entrante et première sortante */
-#define BRANCH_PITCH 36.0f
+#define D_NEAR 300.0f      /* dernière case entrante et première sortante */
+#define BRANCH_PITCH 38.0f
 #define PATH_STEPS 14      /* v_max + 1 au plus, et de la marge */
 
 static float car_length(float pitch) {
@@ -172,8 +172,21 @@ static void gir_path_pose(const ObsTopology *topo, const Node *nodes, int count,
     if (c0->kind == CELL_RING && c1->kind == CELL_RING) {
         int p0 = nodes[i].cell % GIR_RING, p1 = nodes[i + 1].cell % GIR_RING;
         int delta = (p1 - p0 + GIR_RING) % GIR_RING;
-        ring_pose((float)p0 + f * (float)delta,
-                  (float)c0->lane + f * (float)(c1->lane - c0->lane), out);
+        float smooth = f * f * (3.0f - 2.0f * f);
+        float lane = (float)c0->lane + smooth * (float)(c1->lane - c0->lane);
+        ring_pose((float)p0 + f * (float)delta, lane, out);
+        if (c0->lane != c1->lane && delta > 0) {
+            float r = RING_R_OUTER + (RING_R_INNER - RING_R_OUTER) * lane;
+            float dr = (RING_R_INNER - RING_R_OUTER) * (float)(c1->lane - c0->lane)
+                       * 6.0f * f * (1.0f - f);
+            float dtheta = 2.0f * PI_F * (float)delta / (float)GIR_RING;
+            float theta = ring_theta((float)p0 + f * (float)delta);
+            float dx = dr * cosf(theta) - r * sinf(theta) * dtheta;
+            float dy = -(dr * sinf(theta) + r * cosf(theta) * dtheta);
+            if (hypotf(dx, dy) > 0.01f) {
+                out->angle = atan2f(dy, dx) * 180.0f / PI_F;
+            }
+        }
         return;
     }
     Pose a, b;
@@ -187,12 +200,6 @@ static void gir_path_pose(const ObsTopology *topo, const Node *nodes, int count,
     float start = entering ? (c1->lane ? 0.6f : 0.5f) : leaving ? 0.2f : 1.0f / 3;
     float end = entering ? (c1->lane ? 0.05f : 0.2f) : leaving ? 0.2f : 1.0f / 3;
     curve(&a, &b, start, end, f, out);
-    if (entering || leaving) {
-        float g = leaving ? 1.0f - f : f;
-        float w = leaving ? 1.0f - g * g * g : g * g * g;
-        float turn = fmodf(b.angle - a.angle + 540.0f, 360.0f) - 180.0f;
-        out->angle = a.angle + turn * w;
-    }
 }
 
 static void gir_vehicle(const ObsTopology *topo, const ObsVehicle *prev, const ObsVehicle *cur,
@@ -211,11 +218,24 @@ static void gir_vehicle(const ObsTopology *topo, const ObsVehicle *prev, const O
     } else {
         const ObsCell *a = &topo->cells[prev->cell], *b = &topo->cells[cur->cell];
         if (a->kind == CELL_RING && b->kind == CELL_RING) {
-            /* Polaire (r, θ), sens trigonométrique ; rayon lissé au changement de voie. */
+            /* Polaire (r, θ), sens trigonométrique ; rayon lissé par smoothstep au changement de voie. */
             int p0 = prev->cell % GIR_RING, p1 = cur->cell % GIR_RING;
             int delta = (p1 - p0 + GIR_RING) % GIR_RING;
-            ring_pose((float)p0 + u * (float)delta,
-                      (float)a->lane + u * (float)(b->lane - a->lane), out);
+            float smooth = u * u * (3.0f - 2.0f * u);
+            float lane = (float)a->lane + smooth * (float)(b->lane - a->lane);
+            ring_pose((float)p0 + u * (float)delta, lane, out);
+            if (a->lane != b->lane && delta > 0) {
+                float r = RING_R_OUTER + (RING_R_INNER - RING_R_OUTER) * lane;
+                float dr = (RING_R_INNER - RING_R_OUTER) * (float)(b->lane - a->lane)
+                           * 6.0f * u * (1.0f - u);
+                float dtheta = 2.0f * PI_F * (float)delta / (float)GIR_RING;
+                float theta = ring_theta((float)p0 + u * (float)delta);
+                float dx = dr * cosf(theta) - r * sinf(theta) * dtheta;
+                float dy = -(dr * sinf(theta) + r * cosf(theta) * dtheta);
+                if (hypotf(dx, dy) > 0.01f) {
+                    out->angle = atan2f(dy, dx) * 180.0f / PI_F;
+                }
+            }
             return;
         }
         int path[PATH_STEPS];
@@ -277,12 +297,13 @@ void layout_vehicle(const ObsTopology *topo, const ObsVehicle *prev, const ObsVe
         return;
     }
     road_pose(topo, s, lane, out);
-    /* Cap incliné pendant un changement de voie. */
+    /* Cap incliné par tangente réelle pendant un changement de voie. */
     if (l1 != l0) {
         int rows, per_row;
         layout_road(topo, &rows, &per_row);
         float dx = fmaxf(s1 - s0, 1.0f) * 1500.0f / (float)per_row;
-        out->angle = atan2f((l0 - l1) * 2.0f * LANE_HALF, dx) * sinf(PI_F * u) * 180.0f / PI_F;
+        float dy = (l0 - l1) * 2.0f * LANE_HALF * 6.0f * u * (1.0f - u);
+        out->angle = atan2f(dy, dx) * 180.0f / PI_F;
     }
 }
 

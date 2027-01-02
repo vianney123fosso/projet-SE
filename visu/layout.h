@@ -16,14 +16,14 @@
 #define CAR_LENGTH 46.0f
 #define CAR_WIDTH 24.0f
 
-/* Anneau : rayons des voies (extérieure, intérieure), imposés par la maquette. */
-#define RING_R_OUTER 185.0f
-#define RING_R_INNER 135.0f
+/* Anneau : rayons des voies (extérieure, intérieure), agrandis (+35 %) pour la lisibilité. */
+#define RING_R_OUTER 250.0f
+#define RING_R_INNER 182.0f
 
 /* Branches : distance au centre des passages piétons, et écart des files à l'axe. */
-#define CROSSWALK_D 250.0f
-#define FILE_NEAR 20.0f      /* file 1 (gauche du conducteur) */
-#define FILE_FAR 60.0f       /* file 0 */
+#define CROSSWALK_D 338.0f
+#define FILE_NEAR 27.0f      /* file 1 (gauche du conducteur) */
+#define FILE_FAR 81.0f       /* file 0 */
 
 typedef struct {
     float x, y;

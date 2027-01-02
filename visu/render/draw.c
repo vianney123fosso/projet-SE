@@ -137,6 +137,7 @@ static void lane_counts(const View *view, int *lanes) {
     lanes[0] = lanes[1] = 0;
     if (topo->branches > 0) {
         lanes[0] = view->obs->ring_ext;
+
         lanes[1] = view->obs->ring_int;
         return;
     }
@@ -144,6 +145,8 @@ static void lane_counts(const View *view, int *lanes) {
         lanes[topo->cells[view->obs->vehicles[k].cell].lane & 1]++;
     }
 }
+
+static unsigned deadlocked_lanes(const View *view);
 
 static void state_header(const View *view, float main_w) {
     const ObsTopology *topo = &view->source->topo;
@@ -190,11 +193,30 @@ static void state_header(const View *view, float main_w) {
         right -= 32;
     }
     const char *headline = view->headline != NULL ? view->headline : phrase;
+    Color headline_color = INK;
+    if (obs != NULL && view->headline == NULL) {
+        bool inv = obs->amb_blocked > 0;
+        bool has_famine = false;
+        for (int k = 0; k < obs->count; k++) {
+            if (obs_veh_state(&obs->vehicles[k]) == VEH_ST_FAMINE) {
+                has_famine = true;
+                break;
+            }
+        }
+        if (inv) {
+            headline = "Inversion de priorité : ambulance bloquée";
+            headline_color = STOP;
+        } else if (deadlocked_lanes(view) != 0) {
+            headline_color = STOP;
+        } else if (has_famine) {
+            headline_color = FAMINE;
+        }
+    }
     int size = 28;
     while (size > 16 && text_width(headline, size, true) > right - 20) {
         size--;
     }
-    text_draw(headline, 20, 148, size, true, INK);
+    text_draw(headline, 20, 148, size, true, headline_color);
     float x = 20;
     if (obs != NULL) {
         x += text_draw(TextFormat("Pas %lld", (long long)obs->t), x, 177, 15, false, MUTED);
@@ -260,6 +282,9 @@ static void vehicles(const View *view) {
             layout_vehicle(topo, old, car, u, &pose[k]);
         }
         scene_car(&pose[k], car, view->time);
+        if ((car->flags & OBS_VEH_AMBULANCE) && car->v <= 1 && obs->amb_blocked > 0) {
+            stroke_circle(pose[k].x, pose[k].y, 26, 3, 0, 0, STOP);
+        }
     }
     /* Sortis pendant ce pas : ils roulent jusqu'au bout avant de disparaître. */
     for (int k = 0; prev != NULL && k < prev->count; k++) {
@@ -274,10 +299,10 @@ static void vehicles(const View *view) {
     for (int k = 0; k < obs->count; k++) {
         const ObsVehicle *car = &obs->vehicles[k];
         if (obs_veh_state(car) == VEH_ST_FAMINE && !famine_ahead(topo, obs, car->cell)) {
-            const char *wait = TextFormat("%d", (int)car->wait_steps);
-            float w = text_width(wait, 14, true) + 6;
-            fill_round_rect(pose[k].x - w / 2, pose[k].y - 9, w, 18, 6, WHITE);
-            text_draw(wait, pose[k].x - w / 2 + 3, pose[k].y, 14, true, FAMINE);
+            const char *wait = TextFormat("%d pas", (int)car->wait_steps);
+            float w = text_width(wait, 14, true) + 12;
+            fill_round_rect(pose[k].x - w / 2, pose[k].y - 10, w, 20, 8, FAMINE);
+            text_draw(wait, pose[k].x - w / 2 + 6, pose[k].y, 14, true, WHITE);
         }
     }
 }
@@ -536,23 +561,41 @@ static void aside(const View *view) {
     fill_rect(left, 125, ASIDE_W, 802, ASIDE);
     fill_rect(left, 125, 1, 802, RULE);
     text_draw("Paramètres", x, 147, 18, true, INK);
-    slider(view, x, 183, CMD_SET_ALPHA, "Arrivées de véhicules ", "(α)", 0, 1, 0.05);
-    slider(view, x, 243, CMD_SET_P, "Freinage aléatoire ", "(p)", 0, 1, 0.05);
-    slider(view, x, 302.5f, CMD_SET_BETA, "Flux de piétons ", "(β)", 0, 1, 0.05);
-    slider(view, x, 362.5f, CMD_SET_QMAX, "File maximale par voie ", "(Q_max)", 1, 30, 1);
+    slider(view, x, 178, CMD_SET_ALPHA, "Arrivées de véhicules ", "(α)", 0, 1, 0.05);
+    slider(view, x, 232, CMD_SET_P, "Freinage aléatoire ", "(p)", 0, 1, 0.05);
+    slider(view, x, 286, CMD_SET_BETA, "Flux de piétons ", "(β)", 0, 1, 0.05);
+    slider(view, x, 340, CMD_SET_GAMMA, "Ambulances ", "(γ)", 0, 0.25, 0.01);
+    slider(view, x, 394, CMD_SET_QMAX, "File maximale par voie ", "(Q_max)", 1, 30, 1);
 
-    text_draw("Politique d’anneau", x, 429.5f, 18, true, INK);
-    policy(view, (Rectangle){x, 452, 140, 44}, CMD_SET_GARANTIE, "Garantie G1+G2");
-    policy(view, (Rectangle){x + 140, 452, 140, 44}, CMD_SET_TOLERANTE, "Tolérante (ε, H)");
+    text_draw("Politique d’anneau", x, 452, 18, true, INK);
+    policy(view, (Rectangle){x, 474, 140, 40}, CMD_SET_GARANTIE, "Garantie G1+G2");
+    policy(view, (Rectangle){x + 140, 474, 140, 40}, CMD_SET_TOLERANTE, "Tolérante (ε, H)");
 
-    text_draw("Arbitrage et priorités", x, 526.5f, 18, true, INK);
+    text_draw("Arbitrage et priorités", x, 532, 18, true, INK);
     toggle(view, x, 560, CMD_SET_RING_PRIORITY, "Priorité anneau");
-    toggle(view, x, 604, CMD_SET_EXIT_LAP, "Sortie : tour");
-    toggle(view, x, 648, CMD_SET_FOLD_LAP, "Rabattement");
-    toggle(view, x, 692, CMD_SET_ANTIFAMINE, "Anti-famine");
-    toggle(view, x, 736, CMD_SET_REGLE_C3, "Règle C3 (piétons)");
+    toggle(view, x, 598, CMD_SET_EXIT_LAP, "Sortie : tour");
+    toggle(view, x, 636, CMD_SET_FOLD_LAP, "Rabattement");
+    toggle(view, x, 674, CMD_SET_ANTIFAMINE, "Anti-famine");
+    toggle(view, x, 712, CMD_SET_REGLE_C3, "Règle C3 (piétons)");
+    toggle(view, x, 750, CMD_SET_PRIO_AMB, "Priorité ambulance");
 
-    Rectangle reset = {x, 780, 136, 44}, stop = {x + 144, 780, 136, 44};
+    const Observation *obs = view->latest != NULL ? view->latest : view->obs;
+    if (obs != NULL) {
+        bool inv = obs->amb_blocked > 0;
+        text_draw(TextFormat("Ambulances : %lld sorties · moy. %.1f pas (%s)",
+                             (long long)obs->amb_exits, obs->amb_avg_time,
+                             inv ? "Inversion" : "Active"),
+                  x, 792, 12, false, inv ? STOP : MUTED);
+    }
+
+    Rectangle inj = {x, 814, 280, 36};
+    bool can_inj = view->live && enabled(view, CMD_INJECT_AMB);
+    button(inj, "Injecter ambulance", WHITE, EDGE, can_inj ? INK : MUTED);
+    if (can_inj) {
+        click(inj, ACTION_SET, CMD_INJECT_AMB, 0);
+    }
+
+    Rectangle reset = {x, 858, 136, 40}, stop = {x + 144, 858, 136, 40};
     button(reset, "Réinitialiser", WHITE, EDGE, view->live ? INK : MUTED);
     button(stop, "Arrêter", WHITE, view->live ? STOP : EDGE, view->live ? STOP : MUTED);
     if (view->live) {

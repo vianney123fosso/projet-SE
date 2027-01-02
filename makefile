@@ -212,7 +212,7 @@ demo-live: all visu
 
 demo-route2-amb: all visu
 	mkdir -p build/demo-route2
-	./sim_proc -k 2 -L 60 -a 1 -i 5 -p 0.3 -I 100:1 -T 0 -o build/demo-route2 -g visu/visu > /dev/null
+	./sim_proc -k 2 -L 35 -a 1 -i 5 -p 0.3 --gamma 0.08 -T 0 -o build/demo-route2 -g visu/visu > /dev/null
 
 # Tâche 10 : piétons et politiques, sim identique à sim_proc.
 TACHE10_TESTS := $(addprefix $(BUILD)/,test_tache10 test_giratoire test_cmdbus test_visu test_observ)

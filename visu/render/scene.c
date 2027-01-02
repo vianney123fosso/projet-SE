@@ -85,10 +85,10 @@ static void ground(void) {
 
 /* Branches et anneau, à la largeur et à la couleur données. */
 static void arms(float width, Color color) {
-    stroke_line(0, 500, 530, 500, width, 0, 0, color);
-    stroke_line(970, 500, 1500, 500, width, 0, 0, color);
-    stroke_line(750, 0, 750, 280, width, 0, 0, color);
-    stroke_line(750, 720, 750, 1000, width, 0, 0, color);
+    stroke_line(0, 500, 460, 500, width, 0, 0, color);
+    stroke_line(1040, 500, 1500, 500, width, 0, 0, color);
+    stroke_line(750, 0, 750, 210, width, 0, 0, color);
+    stroke_line(750, 790, 750, 1000, width, 0, 0, color);
 }
 
 /* Les quatre raccords courbes, images du premier par symétrie. */
@@ -97,12 +97,12 @@ static void corners(bool filled) {
         float sx = i & 1 ? -1 : 1, sy = i & 2 ? -1 : 1;
         float ox = i & 1 ? 1500 : 0, oy = i & 2 ? 1000 : 0;
         Path path = {0};
-        path_add(&path, ox + sx * 830, oy + sy * 215);
-        path_cubic(&path, (Vector2){ox + sx * 830, oy + sy * 320},
-                   (Vector2){ox + sx * 930, oy + sy * 420},
-                   (Vector2){ox + sx * 1035, oy + sy * 420});
+        path_add(&path, ox + sx * 858, oy + sy * 120);
+        path_cubic(&path, (Vector2){ox + sx * 858, oy + sy * 260},
+                   (Vector2){ox + sx * 990, oy + sy * 392},
+                   (Vector2){ox + sx * 1130, oy + sy * 392});
         if (filled) {
-            path_add(&path, ox + sx * 830, oy + sy * 420);
+            path_add(&path, ox + sx * 858, oy + sy * 392);
             fill_path(&path, ROAD);
         } else {
             stroke_path(&path, false, 56, 0, 0, SIDEWALK);
@@ -112,20 +112,20 @@ static void corners(bool filled) {
 
 static void markings(void) {
     static const float lanes[][4] = {
-        {0, 460, 480, 460}, {0, 540, 480, 540}, {1020, 460, 1500, 460}, {1020, 540, 1500, 540},
-        {710, 0, 710, 230}, {790, 0, 790, 230}, {710, 770, 710, 1000}, {790, 770, 790, 1000},
+        {0, 446, 390, 446}, {0, 554, 390, 554}, {1110, 446, 1500, 446}, {1110, 554, 1500, 554},
+        {696, 0, 696, 140}, {804, 0, 804, 140}, {696, 860, 696, 1000}, {804, 860, 804, 1000},
     };
     for (int i = 0; i < COUNT(lanes); i++) {
         stroke_line(lanes[i][0], lanes[i][1], lanes[i][2], lanes[i][3], 3, 24, 18, MARK);
     }
-    stroke_circle(750, 500, 160, 3, 22, 16, MARK);
-    stroke_circle(750, 500, 211, 7, 6, 10, MARK);
+    stroke_circle(750, 500, 216, 3, 22, 16, MARK);
+    stroke_circle(750, 500, 285, 7, 6, 10, MARK);
 
     static const float islands[4][10] = {
-        {742, 0, 758, 0, 758, 222, 750, 262, 742, 222},
-        {742, 1000, 758, 1000, 758, 778, 750, 738, 742, 778},
-        {0, 492, 472, 492, 512, 500, 472, 508, 0, 508},
-        {1500, 492, 1028, 492, 988, 500, 1028, 508, 1500, 508},
+        {742, 0, 758, 0, 758, 130, 750, 175, 742, 130},
+        {742, 1000, 758, 1000, 758, 870, 750, 825, 742, 870},
+        {0, 492, 380, 492, 425, 500, 380, 508, 0, 508},
+        {1500, 492, 1120, 492, 1075, 500, 1120, 508, 1500, 508},
     };
     for (int i = 0; i < 4; i++) {
         Path path = {0};
@@ -136,22 +136,22 @@ static void markings(void) {
         stroke_path(&path, true, 4, 0, 0, MARK);
     }
 
-    stroke_line(670, 250, 830, 250, 34, 9, 9, MARK);
-    stroke_line(670, 750, 830, 750, 34, 9, 9, MARK);
-    stroke_line(500, 420, 500, 580, 34, 9, 9, MARK);
-    stroke_line(1000, 420, 1000, 580, 34, 9, 9, MARK);
+    stroke_line(642, 162, 858, 162, 34, 9, 9, MARK);
+    stroke_line(642, 838, 858, 838, 34, 9, 9, MARK);
+    stroke_line(412, 392, 412, 608, 34, 9, 9, MARK);
+    stroke_line(1088, 392, 1088, 608, 34, 9, 9, MARK);
 
-    stroke_line(150, 520, 205, 520, 6, 0, 0, MARK);
-    stroke_line(205, 520, 192, 511, 6, 0, 0, MARK);
-    stroke_line(205, 520, 192, 529, 6, 0, 0, MARK);
-    stroke_line(1350, 480, 1295, 480, 6, 0, 0, MARK);
-    stroke_line(1295, 480, 1308, 471, 6, 0, 0, MARK);
-    stroke_line(1295, 480, 1308, 489, 6, 0, 0, MARK);
+    stroke_line(120, 527, 175, 527, 6, 0, 0, MARK);
+    stroke_line(175, 527, 162, 518, 6, 0, 0, MARK);
+    stroke_line(175, 527, 162, 536, 6, 0, 0, MARK);
+    stroke_line(1380, 473, 1325, 473, 6, 0, 0, MARK);
+    stroke_line(1325, 473, 1338, 464, 6, 0, 0, MARK);
+    stroke_line(1325, 473, 1338, 482, 6, 0, 0, MARK);
 }
 
 static void central_island(void) {
-    fill_circle(750, 500, 108, SIDEWALK);
-    fill_circle(750, 500, 100, RGB(0x78975A));
+    fill_circle(750, 500, 146, SIDEWALK);
+    fill_circle(750, 500, 136, RGB(0x78975A));
     static const float radius[3] = {13, 16, 19};
     const Color shrub[3] = {RGB(0x4C7A3D), RGB(0x6B9450), RGB(0x3E6634)};
     for (int i = 0; i < 15; i++) {
@@ -193,12 +193,12 @@ static void ambulance_shape(double time) {
     fill_rect(-9, -7, 8, 14, RGB(0xF6F7F5));
     fill_rect(-7, -6, 4, 12, RED);
     fill_rect(-11, -2, 12, 4, RED);
-    /* Gyrophare : bleu et rouge en alternance, 4 fois par seconde. */
-    bool blue = (long)(time * 4) % 2 == 0;
-    const Color lamp = blue ? RGB(0x2F6BFF) : RGB(0xFF3B30);
-    fill_circle(2, blue ? -5 : 5, 11, Fade(lamp, 0.35f));
-    fill_rect(0, -9, 5, 8, blue ? RGB(0x2F6BFF) : RGB(0x26344F));
-    fill_rect(0, 1, 5, 8, blue ? RGB(0x4F2A2A) : RGB(0xFF3B30));
+    /* Gyrophare : bleu #1D6BFF et rouge #E62020 en alternance (~6 Hz). */
+    bool blue = (long)(time * 6) % 2 == 0;
+    const Color lamp = blue ? RGB(0x1D6BFF) : RGB(0xE62020);
+    fill_circle(2, blue ? -5 : 5, 12, Fade(lamp, 0.35f));
+    fill_rect(0, -9, 5, 8, blue ? RGB(0x1D6BFF) : RGB(0x26344F));
+    fill_rect(0, 1, 5, 8, blue ? RGB(0x4F2A2A) : RGB(0xE62020));
 }
 
 void scene_car(const Pose *pose, const ObsVehicle *car, double time) {
@@ -207,6 +207,9 @@ void scene_car(const Pose *pose, const ObsVehicle *car, double time) {
     rlTranslatef(pose->x, pose->y, 0);
     rlRotatef(pose->angle, 0, 0, 1);
     rlScalef(pose->length / CAR_LENGTH, pose->width / CAR_WIDTH, 1);
+    if (state == VEH_ST_FAMINE) {
+        fill_round_rect(-27, -16, 54, 32, 12, Fade(RGB(0xD97706), 0.45f));
+    }
     if (car->flags & OBS_VEH_AMBULANCE) {
         ambulance_shape(time);
     } else if (car->id % 11 == 0) {
@@ -216,6 +219,10 @@ void scene_car(const Pose *pose, const ObsVehicle *car, double time) {
     }
     if (state != VEH_ST_FLUID) {
         brake_lights();
+    }
+    if ((car->flags & OBS_VEH_YIELDING) && ((long)(time * 6) % 2 == 0)) {
+        fill_rect(18, 9, 5, 4, RGB(0xF59E0B));
+        fill_rect(-22, 9, 5, 4, RGB(0xF59E0B));
     }
     if (state == VEH_ST_FAMINE) {
         stroke_round_rect(-26, -15, 52, 30, 11, 5, RGB(0xB86E00));
@@ -298,11 +305,11 @@ void scene_background(const ObsTopology *topo) {
         topo->ring ? loop(topo) : road(topo);
         return;
     }
-    arms(216, SIDEWALK);
-    fill_circle(750, 500, 243, SIDEWALK);
+    arms(272, SIDEWALK);
+    fill_circle(750, 500, 318, SIDEWALK);
     corners(false);
-    arms(160, ROAD);
-    fill_circle(750, 500, 215, ROAD);
+    arms(216, ROAD);
+    fill_circle(750, 500, 290, ROAD);
     corners(true);
     markings();
     central_island();
